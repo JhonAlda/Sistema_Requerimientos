@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.*;
 /** Consultas de solo lectura sobre las vistas SQL. Cada endpoint verifica un requerimiento funcional. */
 @RestController
 @RequestMapping("/api/vistas")
-@PreAuthorize("hasAnyRole('ALMACENERO','SUPERVISOR','ADMINISTRADOR')")
+@PreAuthorize("hasAnyRole('SUPERVISOR','ADMINISTRADOR')")
 public class VistaController {
     private final VistaRepository repo;
 
@@ -55,14 +55,14 @@ public class VistaController {
 
     /** vw_DespachosGeneral: RF-03. */
     @GetMapping("/despachos")
-    @PreAuthorize("hasAnyRole('ALMACENERO','SUPERVISOR','ADMINISTRADOR')")
+    @PreAuthorize("hasAnyRole('SUPERVISOR','ADMINISTRADOR')")
     public ResponseEntity<List<VistaDespacho>> despachos(@RequestParam(required = false) String numeroRequerimiento) {
         return ResponseEntity.ok(repo.despachos(numeroRequerimiento));
     }
 
     /** vw_DetalleDespachos: RF-04. */
     @GetMapping("/despachos/detalle")
-    @PreAuthorize("hasAnyRole('ALMACENERO','SUPERVISOR','ADMINISTRADOR')")
+    @PreAuthorize("hasAnyRole('SUPERVISOR','ADMINISTRADOR')")
     public ResponseEntity<List<VistaDetalleDespacho>> detalleDespachos(@RequestParam(required = false) Long despachoId) {
         positivo(despachoId, "despachoId");
         return ResponseEntity.ok(repo.detalleDespachos(despachoId));
@@ -70,7 +70,7 @@ public class VistaController {
 
     /** vw_InventarioGeneral: RF-06 y RF-07 (soloStockBajo=true). */
     @GetMapping("/inventario")
-    @PreAuthorize("hasAnyRole('ALMACENERO','SUPERVISOR','ADMINISTRADOR')")
+    @PreAuthorize("hasAnyRole('SUPERVISOR','ADMINISTRADOR')")
     public ResponseEntity<List<VistaInventario>> inventario(
             @RequestParam(required = false) Long almacenId,
             @RequestParam(defaultValue = "false") boolean soloStockBajo) {

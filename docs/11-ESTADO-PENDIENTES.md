@@ -19,6 +19,11 @@
 - Configuración de respuestas API uniforme.
 - Protección CSRF de sesión y autorización por rol/área.
 - Pruebas unitarias de validación, despachos, áreas y último administrador.
+- CRUD frontend de usuarios, áreas, almacenes, productos y asignaciones.
+- Perfil de sesión con nombre, rol, usuario, ID e inicio de sesión.
+- Accesos finales por rol.
+- Auditoría de movimientos de stock por almacén.
+- Consultas mejoradas con filtros, resumen y exportación CSV.
 - Pruebas MockMvc de token CSRF y respuestas de autenticación.
 - Matriz de auditoría funcional actualizada en [[12-matriz-auditoria]].
 - Puerto configurado actualmente en `8087`.
@@ -31,11 +36,7 @@
 - Agregar exportación PDF y Excel.
 - Agregar auditoría real en acciones sensibles.
 - Ampliar pruebas de integración/HTTP y automatización de navegador.
-- Añadir pantallas frontend para usuarios, productos, categorías y catálogos.
-- Añadir formulario UI para entradas y ajustes de inventario.
-- Añadir consulta UI e endpoint de historial de movimientos de inventario.
 - Agregar cancelación de requerimientos y despachos.
-- Agregar índices y consultas optimizadas.
 - Separar credenciales reales de `application.properties`.
 - Configurar perfiles `dev` y `prod`.
 - Definir migraciones controladas antes de producción (Flyway no está habilitado actualmente).
@@ -48,8 +49,8 @@
 
 ## Próxima prioridad
 
-1. Verificar login y flujo de despacho desde navegador.
-2. Ejecutar creación de requerimiento con varias líneas y entrega parcial.
-3. Confirmar que no haya doble descuento con reintento/concurrencia.
-4. Completar pantallas administrativas y ajustes de inventario.
-5. Añadir filtros de reportes y exportación.
+1. Validar los CRUDs y asignaciones desde navegador.
+2. Ejecutar pruebas completas de requerimientos, despachos e inventario.
+3. Completar cancelación de requerimientos y despachos si el negocio lo requiere.
+4. Preparar perfiles de ejecución y migraciones controladas.
+5. Agregar exportación PDF/Excel si se requiere fuera de CSV.

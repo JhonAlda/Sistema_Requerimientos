@@ -78,6 +78,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         usuario.setEmail(request.email().trim());
         usuario.setRol(nuevoRol);
         usuario.setSede(request.sedeId() == null ? null : buscarSede(request.sedeId()));
+        if (request.activo() != null) usuario.setActivo(request.activo());
         if (request.password() != null && !request.password().isBlank()) {
             usuario.setPasswordHash(passwordEncoder.encode(request.password()));
         }
@@ -99,9 +100,9 @@ public class UsuarioServiceImpl implements UsuarioService {
     }
 
     private void asignarAreas(Usuario usuario, List<Long> areaIds) {
-        if (areaIds == null)
-            return;
         usuarioAreaRepository.deleteByUsuarioId(usuario.getId());
+        if (usuario.getRol().getNombre() != NombreRol.SOLICITANTE || areaIds == null)
+            return;
         Set<Long> ids = new HashSet<>(areaIds);
         for (Long areaId : ids) {
             usuarioAreaRepository.save(UsuarioArea.builder()
@@ -133,8 +134,13 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     private UsuarioResponse toResponse(Usuario usuario) {
         Long sedeId = usuario.getSede() == null ? null : usuario.getSede().getId();
+        List<Long> areaIds = usuario.getRol().getNombre() == NombreRol.SOLICITANTE
+                ? usuarioAreaRepository.findByUsuarioId(usuario.getId()).stream()
+                    .map(relacion -> relacion.getArea().getId())
+                    .toList()
+                : List.of();
         return new UsuarioResponse(usuario.getId(), usuario.getNombres(), usuario.getUsername(),
                 usuario.getEmail(), usuario.getRol().getId(), usuario.getRol().getNombre().name(), sedeId,
-                usuario.getActivo());
+                usuario.getActivo(), areaIds);
     }
 }

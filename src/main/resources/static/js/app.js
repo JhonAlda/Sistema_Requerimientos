@@ -37,6 +37,7 @@ const api = async (url, options = {}) => {
 let areaChart;
 let productChart;
 let currentUser;
+let sessionStartedAt = null;
 let areasCatalog = [];
 let warehousesCatalog = [];
 let productsCatalog = [];
@@ -44,6 +45,8 @@ let requirementCart = [];
 let activeDispatch;
 let warehouseProductIds = [];
 let inventoryByWarehouse = new Map();
+let stockMovements = [];
+let activeWarehouseId = null;
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -78,8 +81,13 @@ document.getElementById('loginForm').addEventListener('submit', async event => {
       document.getElementById('app').classList.remove('hidden');
       document.getElementById('userName').textContent = currentUser.nombres;
       document.getElementById('userInitial').textContent = currentUser.nombres.charAt(0).toUpperCase();
+      sessionStartedAt = new Date();
+      renderProfile();
       applyRoleVisibility();
-      await loadDashboard();
+      if (allowedViewsForUser().includes('dashboard')) await loadDashboard();
+      else if (allowedViewsForUser().includes('requerimientos')) await loadRequirements();
+      else if (allowedViewsForUser().includes('despachos')) await loadDispatches();
+      else if (allowedViewsForUser().includes('inventario')) await loadInventory();
       await NotificationService.success('Sesión iniciada correctamente.');
       lucide.createIcons();
     } catch (error) { await notifyError(error); }
@@ -97,19 +105,61 @@ document.getElementById('logoutButton').addEventListener('click', async () => {
   });
 });
 
-const titles = { dashboard: 'Dashboard', requerimientos: 'Requerimientos', despachos: 'Despachos', inventario: 'Inventario', almacenes: 'Almacenes', vistas: 'Consultas' };
+function renderProfile() {
+  if (!currentUser) return;
+  const initial = currentUser.nombres.charAt(0).toUpperCase();
+  document.getElementById('profileName').textContent = currentUser.nombres;
+  document.getElementById('profileInitial').textContent = initial;
+  document.getElementById('profileRole').textContent = currentUser.rol
+    .toLowerCase().replace(/^\w/, character => character.toUpperCase());
+  document.getElementById('profileId').textContent = String(currentUser.id);
+  document.getElementById('profileUsername').textContent = currentUser.username;
+  document.getElementById('profileStarted').textContent = sessionStartedAt
+    ? sessionStartedAt.toLocaleString('es-PE')
+    : '—';
+}
+
+document.getElementById('profileButton').addEventListener('click', event => {
+  event.stopPropagation();
+  const menu = document.getElementById('profileMenu');
+  const open = menu.classList.toggle('hidden') === false;
+  document.getElementById('profileButton').setAttribute('aria-expanded', String(open));
+  if (open) renderProfile();
+});
+
+document.getElementById('profileMenu').addEventListener('click', event => event.stopPropagation());
+document.addEventListener('click', () => {
+  document.getElementById('profileMenu').classList.add('hidden');
+  document.getElementById('profileButton').setAttribute('aria-expanded', 'false');
+});
+document.getElementById('profileLogout').addEventListener('click', () => {
+  document.getElementById('logoutButton').click();
+});
+
+const titles = { dashboard: 'Dashboard', requerimientos: 'Requerimientos', despachos: 'Despachos', inventario: 'Inventario', almacenes: 'CRUDs', vistas: 'Consultas' };
+const viewsByRole = {
+  SOLICITANTE: ['requerimientos'],
+  ALMACENERO: ['despachos', 'inventario'],
+  SUPERVISOR: ['dashboard', 'requerimientos', 'despachos', 'inventario', 'almacenes', 'vistas'],
+  ADMINISTRADOR: ['dashboard', 'requerimientos', 'despachos', 'inventario', 'almacenes', 'vistas']
+};
+const allowedViewsForUser = () => viewsByRole[currentUser?.rol] || [];
 function applyRoleVisibility() {
-  const viewsByRole = {
-    SOLICITANTE: ['dashboard', 'requerimientos'],
-    ALMACENERO: ['dashboard', 'despachos', 'inventario', 'vistas'],
-    SUPERVISOR: ['dashboard', 'requerimientos', 'despachos', 'inventario', 'almacenes', 'vistas'],
-    ADMINISTRADOR: ['dashboard', 'requerimientos', 'despachos', 'inventario', 'almacenes', 'vistas']
-  };
-  const allowedViews = viewsByRole[currentUser?.rol] || ['dashboard'];
+  const allowedViews = allowedViewsForUser();
   document.querySelectorAll('.nav-button[data-view]').forEach(button => {
     button.classList.toggle('hidden', !allowedViews.includes(button.dataset.view));
   });
   document.getElementById('newRequirementButton').classList.toggle('hidden', !['SOLICITANTE', 'SUPERVISOR', 'ADMINISTRADOR'].includes(currentUser?.rol));
+  document.querySelectorAll('[data-admin-tab="usuarios"]').forEach(button =>
+    button.classList.toggle('hidden', currentUser?.rol !== 'ADMINISTRADOR'));
+  const initialView = allowedViews[0];
+  if (initialView) {
+    document.querySelectorAll('.nav-button[data-view]').forEach(button =>
+      button.classList.toggle('active', button.dataset.view === initialView));
+    document.querySelectorAll('.view').forEach(view => view.classList.remove('active'));
+    document.getElementById(initialView + 'View')?.classList.add('active');
+    document.getElementById('pageTitle').textContent = titles[initialView];
+  }
 }
 
 document.querySelectorAll('.nav-button[data-view]').forEach(button => button.addEventListener('click', async () => {
@@ -216,12 +266,7 @@ async function loadRequirements() {
     || '<tr><td colspan="6">No hay requerimientos abiertos</td></tr>';
   document.querySelectorAll('[data-open-dispatch]').forEach(button => button.addEventListener('click', async () => {
     const id = Number(button.dataset.openDispatch);
-    if (currentUser?.rol === 'SOLICITANTE') {
-      try { await showRequirementDetail(id); } catch (error) { await notifyError(error); }
-      return;
-    }
-    showView('despachos');
-    await openDispatch(id);
+    try { await showRequirementDetail(id); } catch (error) { await notifyError(error); }
   }));
   await loadCatalogs();
   renderAssignedAreas();
@@ -312,8 +357,6 @@ function fillSelect(id, rows) {
 
 function updateRequestHeader() {
   const area = areasCatalog.find(item => item.id === Number(document.getElementById('areaSelect').value));
-  const areaName = area?.nombre || '';
-  document.getElementById('shiftDisplay').value = /noche/i.test(areaName) ? 'Noche' : /mañana|manana/i.test(areaName) ? 'Mañana' : 'Según área';
   document.getElementById('areaResponsible').value = currentUser?.nombres || '';
   document.getElementById('requestUser').value = currentUser?.username || '';
   const now = new Date();
@@ -453,12 +496,15 @@ async function confirmDispatch() {
 
 
 async function loadInventory() {
-  const [warehousesResponse, inventory] = await Promise.all([
+  const [warehousesResponse, inventory, movements, productsResponse] = await Promise.all([
     api('/api/almacenes'),
-    api('/api/inventario')
+    api('/api/inventario'),
+    api('/api/inventario/movimientos'),
+    api('/api/productos?size=500&sort=nombre,asc')
   ]);
 
   warehousesCatalog = getCollection(warehousesResponse).filter(isActiveWarehouse);
+  productsCatalog = getCollection(productsResponse);
 
   inventoryByWarehouse = new Map();
 
@@ -472,6 +518,7 @@ async function loadInventory() {
     inventoryByWarehouse.get(warehouseId).push(item);
   });
 
+  stockMovements = getCollection(movements);
   renderWarehouseCards();
   showWarehouseCards();
 }
@@ -540,6 +587,7 @@ function openWarehouseInventory(warehouseId) {
   );
 
   if (!warehouse) return;
+  activeWarehouseId = Number(warehouseId);
 
   const items = inventoryByWarehouse.get(Number(warehouseId)) || [];
 
@@ -548,6 +596,19 @@ function openWarehouseInventory(warehouseId) {
 
   document.getElementById('inventoryWarehouseDescription').textContent =
     'Productos registrados en este almacén';
+  document.getElementById('stockAuditWarehouseDescription').textContent =
+    `Movimientos registrados en ${warehouse.nombre}`;
+  document.getElementById('addWarehouseStockForm').classList.add('hidden');
+  fillSelect('warehouseStockProduct', [
+    ['', 'Selecciona un producto'],
+    ...items.map(item => [item.productoId, item.producto])
+  ]);
+  document.getElementById('warehouseStockQuantity').value = '';
+  document.getElementById('warehouseStockReference').value = '';
+  document.getElementById('warehouseStockObservation').value = '';
+  document.getElementById('stockAuditSearch').value = '';
+  document.getElementById('stockAuditType').value = 'todos';
+  renderStockAudit();
 
   const { units: totalUnits, lowStock } = summarizeInventory(items);
 
@@ -594,6 +655,7 @@ function openWarehouseInventory(warehouseId) {
 }
 
 function showWarehouseCards() {
+  activeWarehouseId = null;
   document.getElementById('warehouseInventoryDetail').classList.add('hidden');
   document.getElementById('inventoryWarehousesView').classList.remove('hidden');
 }
@@ -700,36 +762,94 @@ const setTableLoading = (head, body, columnCount) => {
 const fmtDate = value => value ? new Date(value).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }) : '—';
 const fmtQty = value => formatQuantity(value);
 const ESTADOS = ['PENDIENTE', 'EN_PROCESO', 'PARCIAL', 'ATENDIDO', 'CANCELADO'];
+const ACCESOS_VISTAS = {
+  SOLICITANTE: [],
+  ALMACENERO: [],
+  SUPERVISOR: ['requerimientos', 'detalle', 'despachos', 'detalleDespachos', 'inventario'],
+  ADMINISTRADOR: ['requerimientos', 'detalle', 'despachos', 'detalleDespachos', 'inventario']
+};
 const VISTAS = {
-  requerimientos: { label: 'Requerimientos', vista: 'vw_RequerimientosGeneral', url: '/api/vistas/requerimientos', roles: ['ALMACENERO', 'SUPERVISOR', 'ADMINISTRADOR'],
-    filtros: [{ name: 'areaId', label: 'Área (id)', type: 'number' }, { name: 'estado', label: 'Estado', type: 'select', options: ['', ...ESTADOS] }, { name: 'desde', label: 'Desde', type: 'datetime-local' }, { name: 'hasta', label: 'Hasta', type: 'datetime-local' }],
+  requerimientos: { label: 'Requerimientos', vista: 'vw_RequerimientosGeneral', url: '/api/vistas/requerimientos', roles: ['SUPERVISOR', 'ADMINISTRADOR'],
+    filtros: [{ name: 'areaId', label: 'Área', type: 'select', dynamic: 'areas' }, { name: 'estado', label: 'Estado', type: 'select', options: ['', ...ESTADOS] }, { name: 'desde', label: 'Desde', type: 'datetime-local' }, { name: 'hasta', label: 'Hasta', type: 'datetime-local' }],
     cols: [{ key: 'numero', label: 'Número' }, { key: 'fechaSolicitud', label: 'Fecha', fmt: fmtDate }, { key: 'area', label: 'Área' }, { key: 'almacen', label: 'Almacén' }, { key: 'solicitante', label: 'Solicitante' }, { key: 'estado', label: 'Estado', badge: true }, { key: 'observaciones', label: 'Observaciones', fmt: v => v || '—' }] },
-  detalle: { label: 'Detalle de requerimientos', vista: 'vw_DetalleRequerimientos', url: '/api/vistas/requerimientos/detalle', roles: ['ALMACENERO', 'SUPERVISOR', 'ADMINISTRADOR'],
-    filtros: [{ name: 'requerimientoId', label: 'Requerimiento (id)', type: 'number' }, { name: 'soloPendientes', label: 'Solo pendientes', type: 'checkbox' }],
+  detalle: { label: 'Detalle de requerimientos', vista: 'vw_DetalleRequerimientos', url: '/api/vistas/requerimientos/detalle', roles: ['SUPERVISOR', 'ADMINISTRADOR'],
+    filtros: [{ name: 'requerimientoId', label: 'Requerimiento', type: 'select', dynamic: 'requerimientos' }, { name: 'soloPendientes', label: 'Solo pendientes', type: 'checkbox' }],
     cols: [{ key: 'numero', label: 'Requerimiento' }, { key: 'producto', label: 'Producto' }, { key: 'unidad', label: 'Unidad' }, { key: 'cantidadSolicitada', label: 'Solicitada', fmt: fmtQty, num: true }, { key: 'cantidadDespachada', label: 'Despachada', fmt: fmtQty, num: true }, { key: 'cantidadPendiente', label: 'Pendiente', fmt: fmtQty, num: true }] },
-  despachos: { label: 'Despachos', vista: 'vw_DespachosGeneral', url: '/api/vistas/despachos', roles: ['ALMACENERO', 'SUPERVISOR', 'ADMINISTRADOR'],
+  despachos: { label: 'Despachos', vista: 'vw_DespachosGeneral', url: '/api/vistas/despachos', roles: ['SUPERVISOR', 'ADMINISTRADOR'],
     filtros: [{ name: 'numeroRequerimiento', label: 'N.º requerimiento', type: 'text' }],
     cols: [{ key: 'despachoId', label: 'Despacho' }, { key: 'numeroRequerimiento', label: 'Requerimiento' }, { key: 'despachador', label: 'Despachador' }, { key: 'fechaInicio', label: 'Inicio', fmt: fmtDate }, { key: 'fechaFin', label: 'Fin', fmt: fmtDate }, { key: 'estado', label: 'Estado', badge: true }] },
-  detalleDespachos: { label: 'Detalle de despachos', vista: 'vw_DetalleDespachos', url: '/api/vistas/despachos/detalle', roles: ['ALMACENERO', 'SUPERVISOR', 'ADMINISTRADOR'],
-    filtros: [{ name: 'despachoId', label: 'Despacho (id)', type: 'number' }],
+  detalleDespachos: { label: 'Detalle de despachos', vista: 'vw_DetalleDespachos', url: '/api/vistas/despachos/detalle', roles: ['SUPERVISOR', 'ADMINISTRADOR'],
+    filtros: [{ name: 'despachoId', label: 'Despacho', type: 'select', dynamic: 'despachos' }],
     cols: [{ key: 'despachoId', label: 'Despacho' }, { key: 'numeroRequerimiento', label: 'Requerimiento' }, { key: 'producto', label: 'Producto' }, { key: 'unidad', label: 'Unidad' }, { key: 'cantidadSolicitada', label: 'Solicitada', fmt: fmtQty, num: true }, { key: 'cantidadEntregada', label: 'Entregada', fmt: fmtQty, num: true }] },
-  inventario: { label: 'Inventario', vista: 'vw_InventarioGeneral', url: '/api/vistas/inventario', roles: ['ALMACENERO', 'SUPERVISOR', 'ADMINISTRADOR'],
-    filtros: [{ name: 'almacenId', label: 'Almacén (id)', type: 'number' }, { name: 'soloStockBajo', label: 'Solo stock bajo', type: 'checkbox' }],
+  inventario: { label: 'Inventario', vista: 'vw_InventarioGeneral', url: '/api/vistas/inventario', roles: ['SUPERVISOR', 'ADMINISTRADOR'],
+    filtros: [{ name: 'almacenId', label: 'Almacén', type: 'select', dynamic: 'almacenes' }, { name: 'soloStockBajo', label: 'Solo stock bajo', type: 'checkbox' }],
     cols: [{ key: 'almacen', label: 'Almacén' }, { key: 'producto', label: 'Producto' }, { key: 'unidad', label: 'Unidad' }, { key: 'existencia', label: 'Existencia', fmt: fmtQty, num: true }, { key: 'stockMinimo', label: 'Stock mínimo', fmt: fmtQty, num: true },
       { key: 'stockBajo', label: 'Estado', fmt: v => v ? 'Stock bajo' : 'Disponible', badge: true, badgeClass: v => v ? 'stock-bajo' : 'disponible' }] }
 };
 let vistaActiva;
+let vistaRows = [];
+let vistaAreas = [];
+let vistaAlmacenes = [];
+let vistaRequerimientos = [];
+let vistaDespachosCatalog = [];
 
 function renderVistaFiltros() {
   const vista = VISTAS[vistaActiva];
   document.getElementById('vistaTitulo').textContent = vista.label;
   document.getElementById('vistaSql').textContent = `SELECT * FROM ${vista.vista};`;
   document.getElementById('vistaFiltros').innerHTML = vista.filtros.map(f => {
-    if (f.type === 'select') return `<label class="field"><span>${escapeHtml(f.label)}</span><select data-filtro="${f.name}">${f.options.map(o => `<option value="${o}">${escapeHtml(o ? o.replace('_', ' ') : 'Todos')}</option>`).join('')}</select></label>`;
+    if (f.type === 'select') {
+      let options = f.options;
+      if (f.dynamic === 'areas') options = [['', 'Todas las áreas'], ...vistaAreas.map(area => [area.id, area.nombre])];
+      if (f.dynamic === 'almacenes') options = [['', 'Todos los almacenes'], ...vistaAlmacenes.map(warehouse => [warehouse.id, warehouse.nombre])];
+      if (f.dynamic === 'requerimientos') options = [['', 'Selecciona un requerimiento'], ...vistaRequerimientos.map(item => [item.requerimientoId, item.numero])];
+      if (f.dynamic === 'despachos') options = [['', 'Selecciona un despacho'], ...vistaDespachosCatalog.map(item => [item.despachoId, `${item.numeroRequerimiento} · Despacho ${item.despachoId}`])];
+      if (f.dynamic) return `<label class="field"><span>${escapeHtml(f.label)}</span><select data-filtro="${f.name}">${options.map(([value, label]) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`).join('')}</select></label>`;
+      return `<label class="field"><span>${escapeHtml(f.label)}</span><select data-filtro="${f.name}">${f.options.map(o => `<option value="${o}">${escapeHtml(o ? o.replace('_', ' ') : 'Todos')}</option>`).join('')}</select></label>`;
+    }
     if (f.type === 'checkbox') return `<label class="field inline"><input type="checkbox" data-filtro="${f.name}"><span>${escapeHtml(f.label)}</span></label>`;
     return `<label class="field"><span>${escapeHtml(f.label)}</span><input data-filtro="${f.name}" type="${f.type}" ${f.type === 'number' ? 'min="1" step="1" inputmode="numeric"' : 'maxlength="30"'}></label>`;
   }).join('');
   document.querySelectorAll('#vistaFiltros input').forEach(el => el.addEventListener('keydown', event => { if (event.key === 'Enter') document.getElementById('vistaRefrescar').click(); }));
+}
+
+function renderResumenDetalleVista(rows) {
+  const container = document.getElementById('vistaDetalleResumen');
+  if (!container) return;
+  if (!['detalle', 'detalleDespachos'].includes(vistaActiva)) {
+    container.classList.add('hidden');
+    container.innerHTML = '';
+    return;
+  }
+  if (!rows.length) {
+    container.classList.add('hidden');
+    container.innerHTML = '';
+    return;
+  }
+  container.classList.remove('hidden');
+  if (vistaActiva === 'detalle') {
+    const solicitada = rows.reduce((total, row) => total + Number(row.cantidadSolicitada || 0), 0);
+    const despachada = rows.reduce((total, row) => total + Number(row.cantidadDespachada || 0), 0);
+    const pendiente = rows.reduce((total, row) => total + Number(row.cantidadPendiente || 0), 0);
+    container.innerHTML = `
+      <strong>${escapeHtml(rows[0].numero)}</strong>
+      <div class="detail-summary-items">
+        <span><small>Productos</small><b>${rows.length}</b></span>
+        <span><small>Solicitado</small><b>${formatQuantity(solicitada)}</b></span>
+        <span><small>Despachado</small><b>${formatQuantity(despachada)}</b></span>
+        <span><small>Pendiente</small><b>${formatQuantity(pendiente)}</b></span>
+      </div>`;
+  } else {
+    const solicitada = rows.reduce((total, row) => total + Number(row.cantidadSolicitada || 0), 0);
+    const entregada = rows.reduce((total, row) => total + Number(row.cantidadEntregada || 0), 0);
+    container.innerHTML = `
+      <strong>Despacho ${escapeHtml(rows[0].despachoId)} · ${escapeHtml(rows[0].numeroRequerimiento)}</strong>
+      <div class="detail-summary-items">
+        <span><small>Productos</small><b>${rows.length}</b></span>
+        <span><small>Solicitado</small><b>${formatQuantity(solicitada)}</b></span>
+        <span><small>Entregado</small><b>${formatQuantity(entregada)}</b></span>
+      </div>`;
+  }
 }
 
 // Devuelve los parámetros o null si algún filtro no es válido (marca el campo y avisa).
@@ -756,22 +876,58 @@ async function ejecutarVista() {
   const vista = VISTAS[vistaActiva];
   const params = leerFiltrosVista();
   if (!params) return;
+  if (vistaActiva === 'detalle' && !params.has('requerimientoId')) {
+    vistaRows = [];
+    renderDataTable({ head: 'vistaHead', body: 'vistaBody', cols: vista.cols, rows: [], emptyText: 'Selecciona un requerimiento para ver su detalle.' });
+    document.getElementById('vistaDetalleResumen').classList.add('hidden');
+    document.getElementById('vistaResumen').textContent = 'Selecciona un requerimiento';
+    return;
+  }
+  if (vistaActiva === 'detalleDespachos' && !params.has('despachoId')) {
+    vistaRows = [];
+    renderDataTable({ head: 'vistaHead', body: 'vistaBody', cols: vista.cols, rows: [], emptyText: 'Selecciona un despacho para ver su detalle.' });
+    document.getElementById('vistaDetalleResumen').classList.add('hidden');
+    document.getElementById('vistaResumen').textContent = 'Selecciona un despacho';
+    return;
+  }
   const button = document.getElementById('vistaRefrescar');
   button.disabled = true;
   setTableLoading('vistaHead', 'vistaBody', vista.cols.length);
   try {
     const rows = await api(vista.url + (params.toString() ? '?' + params : ''));
+    vistaRows = rows;
     renderDataTable({ head: 'vistaHead', body: 'vistaBody', cols: vista.cols, rows, emptyText: 'No hay registros con esos filtros.' });
+    renderResumenDetalleVista(rows);
     document.getElementById('vistaResumen').textContent = `${rows.length} ${rows.length === 1 ? 'registro' : 'registros'} · vista ${vista.vista}`;
   } catch (error) {
+    vistaRows = [];
     renderDataTable({ head: 'vistaHead', body: 'vistaBody', cols: vista.cols, rows: [], emptyText: 'No se pudo cargar la consulta.' });
     throw error;
   } finally { button.disabled = false; }
 }
 
 async function loadVistas() {
-  const permitidas = Object.entries(VISTAS).filter(([, v]) => v.roles.includes(currentUser?.rol));
+  const vistasPermitidas = ACCESOS_VISTAS[currentUser?.rol] || [];
+  const permitidas = Object.entries(VISTAS).filter(([key, v]) =>
+    vistasPermitidas.includes(key) && v.roles.includes(currentUser?.rol));
   if (!permitidas.length) return;
+  try {
+    const [areas, warehouses, requerimientos, despachos] = await Promise.all([
+      api('/api/areas'),
+      api('/api/almacenes'),
+      api('/api/vistas/requerimientos'),
+      api('/api/vistas/despachos')
+    ]);
+    vistaAreas = getCollection(areas).filter(area => area.activa !== false);
+    vistaAlmacenes = getCollection(warehouses).filter(isActiveWarehouse);
+    vistaRequerimientos = getCollection(requerimientos);
+    vistaDespachosCatalog = getCollection(despachos);
+  } catch (_) {
+    vistaAreas = [];
+    vistaAlmacenes = [];
+    vistaRequerimientos = [];
+    vistaDespachosCatalog = [];
+  }
   if (!vistaActiva || !VISTAS[vistaActiva].roles.includes(currentUser?.rol)) vistaActiva = permitidas[0][0];
   const tabs = document.getElementById('vistaTabs');
   tabs.innerHTML = permitidas.map(([key, v]) => `<button type="button" role="tab" aria-selected="${key === vistaActiva}" class="tab ${key === vistaActiva ? 'active' : ''}" data-vista="${key}">${escapeHtml(v.label)}</button>`).join('');
@@ -784,6 +940,37 @@ async function loadVistas() {
 }
 document.getElementById('vistaRefrescar').addEventListener('click', async () => {
   try { await ejecutarVista(); } catch (error) { await notifyError(error); }
+});
+
+document.getElementById('vistaLimpiar').addEventListener('click', async () => {
+  document.querySelectorAll('#vistaFiltros [data-filtro]').forEach(el => {
+    if (el.type === 'checkbox') el.checked = false;
+    else el.value = '';
+  });
+  try { await ejecutarVista(); } catch (error) { await notifyError(error); }
+});
+
+document.getElementById('vistaExportar').addEventListener('click', () => {
+  if (!vistaRows.length) {
+    NotificationService.warning('No hay datos para exportar.');
+    return;
+  }
+  const vista = VISTAS[vistaActiva];
+  const csvRows = [
+    vista.cols.map(col => col.label),
+    ...vistaRows.map(row => vista.cols.map(col => {
+      const value = col.fmt ? col.fmt(row[col.key], row) : row[col.key];
+      return String(value ?? '').replace(/"/g, '""');
+    }))
+  ];
+  const csv = csvRows.map(row => row.map(value => `"${value}"`).join(',')).join('\r\n');
+  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${vista.vista}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
 });
 
 // ---- CRUD de almacenes (/api/almacenes) ----
@@ -913,3 +1100,526 @@ document.getElementById('almacenCancelar').addEventListener('click', cerrarFormu
 document.getElementById('almacenForm').addEventListener('submit', guardarAlmacen);
 document.getElementById('almacenBuscar').addEventListener('input', renderAlmacenes);
 document.getElementById('almacenEstado').addEventListener('change', renderAlmacenes);
+
+// ---- Auditoría de movimientos de stock ----
+function renderStockAudit() {
+  const term = document.getElementById('stockAuditSearch')?.value.trim().toLowerCase() || '';
+  const type = document.getElementById('stockAuditType')?.value || 'todos';
+  const warehouseNames = new Map(warehousesCatalog.map(item => [Number(item.id), item.nombre]));
+  const productNames = new Map(productsCatalog.map(item => [Number(item.id), item.nombre]));
+  const rows = stockMovements.filter(movement => {
+    if (!activeWarehouseId || Number(movement.almacenId) !== activeWarehouseId) return false;
+    const warehouseName = warehouseNames.get(Number(movement.almacenId)) || '';
+    const productName = productNames.get(Number(movement.productoId)) || '';
+    return (type === 'todos' || movement.tipo === type) &&
+      (!term || [warehouseName, productName, movement.referencia, movement.observacion]
+        .some(value => String(value || '').toLowerCase().includes(term)));
+  });
+  document.getElementById('stockAuditBody').innerHTML = rows.map(movement => `
+    <tr>
+      <td>${escapeHtml(fmtDate(movement.fecha))}</td>
+      <td><span class="status ${movement.tipo === 'ENTRADA' || movement.tipo === 'AJUSTE_POSITIVO' ? 'activo' : 'cancelado'}">${escapeHtml(movement.tipo.replace(/_/g, ' '))}</span></td>
+      <td>${escapeHtml(productNames.get(Number(movement.productoId)) || `Producto ${movement.productoId}`)}</td>
+      <td class="num">${formatQuantity(movement.cantidad)}</td>
+      <td class="num">${formatQuantity(movement.saldoResultante)}</td>
+      <td>${escapeHtml(movement.referencia || '—')}</td>
+    </tr>`).join('') || '<tr class="table-empty"><td colspan="6">No hay movimientos con esos filtros.</td></tr>';
+}
+
+document.getElementById('refreshStockAudit')?.addEventListener('click', async () => {
+  try {
+    stockMovements = await api('/api/inventario/movimientos');
+    renderStockAudit();
+  } catch (error) { await notifyError(error); }
+});
+document.getElementById('stockAuditSearch')?.addEventListener('input', renderStockAudit);
+document.getElementById('stockAuditType')?.addEventListener('change', renderStockAudit);
+
+document.getElementById('addWarehouseStockButton')?.addEventListener('click', () => {
+  document.getElementById('addWarehouseStockForm').classList.remove('hidden');
+  document.getElementById('warehouseStockProduct').focus();
+});
+
+document.getElementById('cancelWarehouseStock')?.addEventListener('click', () => {
+  document.getElementById('addWarehouseStockForm').classList.add('hidden');
+});
+
+document.getElementById('warehouseStockForm')?.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!activeWarehouseId) return;
+  const warehouseId = activeWarehouseId;
+  const productoId = Number(document.getElementById('warehouseStockProduct').value);
+  const cantidad = Number(document.getElementById('warehouseStockQuantity').value);
+  const observacion = document.getElementById('warehouseStockObservation').value.trim();
+  if (!productoId || !Number.isFinite(cantidad) || cantidad <= 0) {
+    NotificationService.warning('Selecciona un producto y una cantidad mayor que cero.');
+    return;
+  }
+  if (!observacion) {
+    NotificationService.warning('Escribe una observación para la auditoría.');
+    return;
+  }
+  const button = document.getElementById('saveWarehouseStock');
+  button.disabled = true;
+  try {
+    await api('/api/inventario/entradas', {
+      method: 'POST',
+      body: JSON.stringify({
+        almacenId: activeWarehouseId,
+        productoId,
+        cantidad,
+        referencia: document.getElementById('warehouseStockReference').value.trim() || null,
+        observacion
+      })
+    });
+    document.getElementById('addWarehouseStockForm').classList.add('hidden');
+    await loadInventory();
+    openWarehouseInventory(warehouseId);
+    stockMovements = await api('/api/inventario/movimientos');
+    renderStockAudit();
+    NotificationService.success('Stock agregado correctamente.');
+  } catch (error) { await notifyError(error); }
+  finally { button.disabled = false; }
+});
+
+// ---- Administración: áreas, productos y asignación ----
+let areasAdmin = [];
+let productosAdmin = [];
+let categoriasCatalog = [];
+let unidadesCatalog = [];
+let areaEditando = null;
+let productoEditando = null;
+
+document.querySelectorAll('[data-admin-tab]').forEach(button => button.addEventListener('click', async () => {
+  document.querySelectorAll('[data-admin-tab]').forEach(tab => tab.classList.toggle('active', tab === button));
+  document.querySelectorAll('[data-admin-panel]').forEach(panel => panel.classList.toggle('hidden', panel.dataset.adminPanel !== button.dataset.adminTab));
+  try {
+    if (button.dataset.adminTab === 'areas') await loadAreas();
+    if (button.dataset.adminTab === 'productos') await loadProductos();
+    if (button.dataset.adminTab === 'asignacion') await loadAsignacion();
+    if (button.dataset.adminTab === 'usuarios') await loadUsuarios();
+  } catch (error) { await notifyError(error); }
+  if (window.lucide) lucide.createIcons();
+}));
+
+async function loadAreas() {
+  const [areas, sedes] = await Promise.all([api('/api/areas'), api('/api/sedes')]);
+  areasAdmin = getCollection(areas);
+  sedesCatalog = getCollection(sedes).filter(sede => sede.activa !== false);
+  renderAreas();
+}
+
+const AREA_COLS = [
+  { key: 'nombre', label: 'Nombre' },
+  { key: 'sede', label: 'Sede' },
+  { key: 'activa', label: 'Estado', fmt: v => v ? 'Activa' : 'Inactiva', badge: true, badgeClass: v => v ? 'activa' : 'inactiva' }
+];
+
+function renderAreas() {
+  const term = document.getElementById('areaBuscar').value.trim().toLowerCase();
+  const estado = document.getElementById('areaEstado').value;
+  const rows = areasAdmin.filter(area =>
+    (estado === 'todos' || (estado === 'activos') === Boolean(area.activa)) &&
+    (!term || [area.nombre, area.sede].some(value => String(value || '').toLowerCase().includes(term))));
+  renderDataTable({
+    head: 'areasHead', body: 'areasBody', cols: AREA_COLS, rows,
+    emptyText: 'No hay áreas con esos filtros.',
+    actions: area => `<button class="btn" type="button" data-editar-area="${area.id}"><i data-lucide="pencil"></i>Editar</button>
+      <button class="btn ${area.activa ? 'btn-danger' : ''}" type="button" data-estado-area="${area.id}"><i data-lucide="${area.activa ? 'power-off' : 'power'}"></i>${area.activa ? 'Desactivar' : 'Reactivar'}</button>`
+  });
+  const activas = areasAdmin.filter(area => area.activa).length;
+  document.getElementById('areasResumen').textContent = `${activas} activas · ${areasAdmin.length - activas} inactivas`;
+  document.querySelectorAll('[data-editar-area]').forEach(button => button.addEventListener('click', () => abrirFormularioArea(Number(button.dataset.editarArea))));
+  document.querySelectorAll('[data-estado-area]').forEach(button => button.addEventListener('click', () => cambiarEstadoArea(Number(button.dataset.estadoArea))));
+  if (window.lucide) lucide.createIcons();
+}
+
+function abrirFormularioArea(id) {
+  areaEditando = id ? areasAdmin.find(area => area.id === id) : null;
+  fillSelect('areaSede', [['', 'Selecciona una sede'], ...sedesCatalog.map(sede => [sede.id, sede.nombre])]);
+  document.getElementById('areaFormTitulo').textContent = areaEditando ? 'Editar área' : 'Nueva área';
+  document.getElementById('areaSede').value = areaEditando?.sedeId ?? (sedesCatalog.length === 1 ? sedesCatalog[0].id : '');
+  document.getElementById('areaNombre').value = areaEditando?.nombre ?? '';
+  document.getElementById('areaFormPanel').classList.remove('hidden');
+  document.getElementById('areaNombre').focus();
+}
+
+async function guardarArea(event) {
+  event.preventDefault();
+  const sedeId = Number(document.getElementById('areaSede').value);
+  const nombre = document.getElementById('areaNombre').value.trim();
+  if (!sedeId || !nombre) {
+    NotificationService.warning('Completa la sede y el nombre del área.');
+    return;
+  }
+  const button = document.getElementById('areaGuardar');
+  button.disabled = true;
+  try {
+    await api(areaEditando ? `/api/areas/${areaEditando.id}` : '/api/areas', {
+      method: areaEditando ? 'PUT' : 'POST',
+      body: JSON.stringify({ sedeId, nombre, activa: areaEditando?.activa ?? true })
+    });
+    document.getElementById('areaFormPanel').classList.add('hidden');
+    areaEditando = null;
+    await loadAreas();
+    NotificationService.success('Área guardada correctamente.');
+  } catch (error) { await notifyError(error); }
+  finally { button.disabled = false; }
+}
+
+async function cambiarEstadoArea(id) {
+  const area = areasAdmin.find(item => item.id === id);
+  if (!area) return;
+  const desactivar = area.activa;
+  const ok = await NotificationService.confirm(
+    desactivar ? `La área ${area.nombre} dejará de estar disponible.` : `La área ${area.nombre} volverá a estar disponible.`,
+    desactivar ? 'Desactivar área' : 'Reactivar área', desactivar ? 'Desactivar' : 'Reactivar');
+  if (!ok) return;
+  try {
+    if (desactivar) await api(`/api/areas/${id}`, { method: 'DELETE' });
+    else await api(`/api/areas/${id}`, { method: 'PUT', body: JSON.stringify({ sedeId: area.sedeId, nombre: area.nombre, activa: true }) });
+    await loadAreas();
+    NotificationService.success(desactivar ? 'Área desactivada.' : 'Área reactivada.');
+  } catch (error) { await notifyError(error); }
+}
+
+document.getElementById('nuevaArea').addEventListener('click', () => abrirFormularioArea(null));
+document.getElementById('areaCancelar').addEventListener('click', () => { areaEditando = null; document.getElementById('areaFormPanel').classList.add('hidden'); });
+document.getElementById('areaForm').addEventListener('submit', guardarArea);
+document.getElementById('areaBuscar').addEventListener('input', renderAreas);
+document.getElementById('areaEstado').addEventListener('change', renderAreas);
+
+async function loadProductos() {
+  const [productos, categorias, unidades] = await Promise.all([
+    api('/api/productos?size=500&sort=nombre,asc'),
+    api('/api/categorias'),
+    api('/api/unidades')
+  ]);
+  productosAdmin = getCollection(productos);
+  categoriasCatalog = getCollection(categorias).filter(item => item.activa !== false);
+  unidadesCatalog = getCollection(unidades).filter(item => item.activa !== false);
+  renderProductos();
+}
+
+const PRODUCTO_COLS = [
+  { key: 'sku', label: 'SKU', fmt: v => v || '—' },
+  { key: 'nombre', label: 'Nombre' },
+  { key: 'categoria', label: 'Categoría' },
+  { key: 'unidadMedida', label: 'Unidad' },
+  { key: 'stockMinimo', label: 'Stock mínimo', fmt: fmtQty, num: true },
+  { key: 'activo', label: 'Estado', fmt: v => v ? 'Activo' : 'Inactivo', badge: true, badgeClass: v => v ? 'activo' : 'inactivo' }
+];
+
+function renderProductos() {
+  const term = document.getElementById('productoBuscar').value.trim().toLowerCase();
+  const estado = document.getElementById('productoEstado').value;
+  const rows = productosAdmin.filter(producto =>
+    (estado === 'todos' || (estado === 'activos') === Boolean(producto.activo)) &&
+    (!term || [producto.sku, producto.nombre, producto.categoria].some(value => String(value || '').toLowerCase().includes(term))));
+  renderDataTable({
+    head: 'productosHead', body: 'productosBody', cols: PRODUCTO_COLS, rows,
+    emptyText: 'No hay productos con esos filtros.',
+    actions: producto => `<button class="btn" type="button" data-editar-producto="${producto.id}"><i data-lucide="pencil"></i>Editar</button>
+      <button class="btn ${producto.activo ? 'btn-danger' : ''}" type="button" data-estado-producto="${producto.id}"><i data-lucide="${producto.activo ? 'power-off' : 'power'}"></i>${producto.activo ? 'Desactivar' : 'Reactivar'}</button>`
+  });
+  const activos = productosAdmin.filter(producto => producto.activo).length;
+  document.getElementById('productosResumen').textContent = `${activos} activos · ${productosAdmin.length - activos} inactivos`;
+  document.querySelectorAll('[data-editar-producto]').forEach(button => button.addEventListener('click', () => abrirFormularioProducto(Number(button.dataset.editarProducto))));
+  document.querySelectorAll('[data-estado-producto]').forEach(button => button.addEventListener('click', () => cambiarEstadoProducto(Number(button.dataset.estadoProducto))));
+  if (window.lucide) lucide.createIcons();
+}
+
+function abrirFormularioProducto(id) {
+  productoEditando = id ? productosAdmin.find(producto => producto.id === id) : null;
+  fillSelect('productoCategoria', [['', 'Selecciona una categoría'], ...categoriasCatalog.map(item => [item.id, item.nombre])]);
+  fillSelect('productoUnidad', [['', 'Selecciona una unidad'], ...unidadesCatalog.map(item => [item.id, item.codigo])]);
+  document.getElementById('productoFormTitulo').textContent = productoEditando ? 'Editar producto' : 'Nuevo producto';
+  document.getElementById('productoSku').value = productoEditando?.sku ?? '';
+  document.getElementById('productoNombre').value = productoEditando?.nombre ?? '';
+  document.getElementById('productoCategoria').value = productoEditando?.categoriaId ?? '';
+  document.getElementById('productoUnidad').value = productoEditando?.unidadMedidaId ?? '';
+  document.getElementById('productoStockMinimo').value = productoEditando?.stockMinimo ?? 0;
+  document.getElementById('productoFormPanel').classList.remove('hidden');
+  document.getElementById('productoNombre').focus();
+}
+
+async function guardarProducto(event) {
+  event.preventDefault();
+  const data = {
+    sku: document.getElementById('productoSku').value.trim() || null,
+    nombre: document.getElementById('productoNombre').value.trim(),
+    categoriaId: Number(document.getElementById('productoCategoria').value),
+    unidadMedidaId: Number(document.getElementById('productoUnidad').value),
+    stockMinimo: Number(document.getElementById('productoStockMinimo').value || 0),
+    activo: productoEditando?.activo ?? true
+  };
+  if (!data.nombre || !data.categoriaId || !data.unidadMedidaId || data.stockMinimo < 0) {
+    NotificationService.warning('Completa nombre, categoría, unidad y stock mínimo válido.');
+    return;
+  }
+  const button = document.getElementById('productoGuardar');
+  button.disabled = true;
+  try {
+    await api(productoEditando ? `/api/productos/${productoEditando.id}` : '/api/productos', {
+      method: productoEditando ? 'PUT' : 'POST',
+      body: JSON.stringify(data)
+    });
+    document.getElementById('productoFormPanel').classList.add('hidden');
+    productoEditando = null;
+    await loadProductos();
+    NotificationService.success('Producto guardado correctamente.');
+  } catch (error) { await notifyError(error); }
+  finally { button.disabled = false; }
+}
+
+async function cambiarEstadoProducto(id) {
+  const producto = productosAdmin.find(item => item.id === id);
+  if (!producto) return;
+  const desactivar = producto.activo;
+  const ok = await NotificationService.confirm(
+    desactivar ? `El producto ${producto.nombre} dejará de estar disponible.` : `El producto ${producto.nombre} volverá a estar disponible.`,
+    desactivar ? 'Desactivar producto' : 'Reactivar producto', desactivar ? 'Desactivar' : 'Reactivar');
+  if (!ok) return;
+  try {
+    if (desactivar) await api(`/api/productos/${id}`, { method: 'DELETE' });
+    else await api(`/api/productos/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        sku: producto.sku,
+        nombre: producto.nombre,
+        categoriaId: producto.categoriaId,
+        unidadMedidaId: producto.unidadMedidaId,
+        stockMinimo: producto.stockMinimo,
+        activo: true
+      })
+    });
+    await loadProductos();
+    NotificationService.success(desactivar ? 'Producto desactivado.' : 'Producto reactivado.');
+  } catch (error) { await notifyError(error); }
+}
+
+document.getElementById('nuevoProducto').addEventListener('click', () => abrirFormularioProducto(null));
+document.getElementById('productoCancelar').addEventListener('click', () => { productoEditando = null; document.getElementById('productoFormPanel').classList.add('hidden'); });
+document.getElementById('productoForm').addEventListener('submit', guardarProducto);
+document.getElementById('productoBuscar').addEventListener('input', renderProductos);
+document.getElementById('productoEstado').addEventListener('change', renderProductos);
+
+async function loadAsignacion() {
+  const [warehousesResponse, productsResponse] = await Promise.all([
+    api('/api/almacenes'),
+    api('/api/productos?size=500&sort=nombre,asc')
+  ]);
+  warehousesCatalog = getCollection(warehousesResponse).filter(isActiveWarehouse);
+  productosAdmin = getCollection(productsResponse);
+  fillSelect('asignacionAlmacen', [['', 'Selecciona un almacén'], ...warehousesCatalog.map(warehouse => [warehouse.id, warehouse.nombre])]);
+  if (warehousesCatalog.length === 1) document.getElementById('asignacionAlmacen').value = warehousesCatalog[0].id;
+  await renderAsignacionProductos();
+}
+
+async function renderAsignacionProductos() {
+  const almacenId = Number(document.getElementById('asignacionAlmacen').value);
+  const term = document.getElementById('asignacionBuscar').value.trim().toLowerCase();
+  let asignados = [];
+  if (almacenId) asignados = await api(`/api/almacenes/${almacenId}/productos`);
+  const asignadosSet = new Set(asignados.map(Number));
+  const rows = productosAdmin.filter(producto => producto.activo !== false &&
+    (!term || [producto.sku, producto.nombre, producto.categoria].some(value => String(value || '').toLowerCase().includes(term))));
+  document.getElementById('asignacionProductos').innerHTML = rows.map(producto => `
+    <label class="assignment-item">
+      <input type="checkbox" value="${producto.id}" ${asignadosSet.has(Number(producto.id)) ? 'checked' : ''}>
+      <span><strong>${escapeHtml(producto.nombre)}</strong><small>${escapeHtml(producto.sku || 'Sin SKU')} · ${escapeHtml(producto.unidadMedida)}</small></span>
+    </label>`).join('') || '<p class="inventory-empty">No hay productos disponibles.</p>';
+}
+
+document.getElementById('asignacionAlmacen').addEventListener('change', async () => {
+  try { await renderAsignacionProductos(); } catch (error) { await notifyError(error); }
+});
+document.getElementById('asignacionBuscar').addEventListener('input', () => renderAsignacionProductos().catch(notifyError));
+document.getElementById('guardarAsignacion').addEventListener('click', async () => {
+  const almacenId = Number(document.getElementById('asignacionAlmacen').value);
+  if (!almacenId) {
+    NotificationService.warning('Selecciona un almacén.');
+    return;
+  }
+  const ids = [...document.querySelectorAll('#asignacionProductos input:checked')].map(input => Number(input.value));
+  try {
+    await api(`/api/almacenes/${almacenId}/productos`, { method: 'PUT', body: JSON.stringify(ids) });
+    await renderAsignacionProductos();
+    NotificationService.success('Asignación actualizada.');
+  } catch (error) { await notifyError(error); }
+});
+
+// ---- CRUD de usuarios y asignación de áreas ----
+let usuariosAdmin = [];
+let rolesCatalog = [];
+let usuarioEditando = null;
+
+const USUARIO_COLS = [
+  { key: 'nombres', label: 'Nombre' },
+  { key: 'username', label: 'Usuario' },
+  { key: 'email', label: 'Correo' },
+  { key: 'rol', label: 'Rol' },
+  { key: 'activo', label: 'Estado', fmt: value => value ? 'Activo' : 'Inactivo', badge: true, badgeClass: value => value ? 'activo' : 'inactivo' }
+];
+
+async function loadUsuarios() {
+  const [usuarios, roles, sedes, areas] = await Promise.all([
+    api('/api/usuarios'),
+    api('/api/roles'),
+    api('/api/sedes'),
+    api('/api/areas')
+  ]);
+  usuariosAdmin = getCollection(usuarios);
+  rolesCatalog = getCollection(roles);
+  sedesCatalog = getCollection(sedes).filter(sede => sede.activa !== false);
+  areasAdmin = getCollection(areas).filter(area => area.activa !== false);
+  renderUsuarios();
+}
+
+function renderUsuarios() {
+  const term = document.getElementById('usuarioBuscar').value.trim().toLowerCase();
+  const estado = document.getElementById('usuarioEstado').value;
+  const rows = usuariosAdmin.filter(usuario =>
+    usuario.id !== currentUser?.id &&
+    (estado === 'todos' || (estado === 'activos') === Boolean(usuario.activo)) &&
+    (!term || [usuario.nombres, usuario.username, usuario.email, usuario.rol]
+      .some(value => String(value || '').toLowerCase().includes(term))));
+  renderDataTable({
+    head: 'usuariosHead',
+    body: 'usuariosBody',
+    cols: USUARIO_COLS,
+    rows,
+    emptyText: 'No hay usuarios con esos filtros.',
+    actions: usuario => `
+      <button class="btn" type="button" data-editar-usuario="${usuario.id}"><i data-lucide="pencil"></i>Editar</button>
+      <button class="btn ${usuario.activo ? 'btn-danger' : ''}" type="button" data-estado-usuario="${usuario.id}">
+        <i data-lucide="${usuario.activo ? 'power-off' : 'power'}"></i>${usuario.activo ? 'Desactivar' : 'Reactivar'}
+      </button>`
+  });
+  const otrosUsuarios = usuariosAdmin.filter(usuario => usuario.id !== currentUser?.id);
+  const activos = otrosUsuarios.filter(usuario => usuario.activo).length;
+  document.getElementById('usuariosResumen').textContent =
+    `${activos} activos · ${otrosUsuarios.length - activos} inactivos`;
+  document.querySelectorAll('[data-editar-usuario]').forEach(button =>
+    button.addEventListener('click', () => abrirFormularioUsuario(Number(button.dataset.editarUsuario))));
+  document.querySelectorAll('[data-estado-usuario]').forEach(button =>
+    button.addEventListener('click', () => cambiarEstadoUsuario(Number(button.dataset.estadoUsuario))));
+  if (window.lucide) lucide.createIcons();
+}
+
+function abrirFormularioUsuario(id) {
+  usuarioEditando = id ? usuariosAdmin.find(usuario => usuario.id === id) : null;
+  fillSelect('usuarioRol', [['', 'Selecciona un rol'], ...rolesCatalog.map(rol => [rol.id, rol.nombre])]);
+  fillSelect('usuarioSede', [['', 'Sin sede'], ...sedesCatalog.map(sede => [sede.id, sede.nombre])]);
+  document.getElementById('usuarioFormTitulo').textContent =
+    usuarioEditando ? 'Editar usuario' : 'Nuevo usuario';
+  document.getElementById('usuarioNombres').value = usuarioEditando?.nombres ?? '';
+  document.getElementById('usuarioUsername').value = usuarioEditando?.username ?? '';
+  document.getElementById('usuarioEmail').value = usuarioEditando?.email ?? '';
+  document.getElementById('usuarioPassword').value = '';
+  document.getElementById('usuarioPassword').required = !usuarioEditando;
+  document.getElementById('usuarioRol').value = usuarioEditando?.rolId ?? '';
+  document.getElementById('usuarioSede').value = usuarioEditando?.sedeId ?? '';
+
+  const asignadas = new Set(usuarioEditando?.areaIds || []);
+  document.getElementById('usuarioAreas').innerHTML = areasAdmin.map(area => `
+    <label class="assignment-item">
+      <input type="checkbox" value="${area.id}" ${asignadas.has(Number(area.id)) ? 'checked' : ''}>
+      <span><strong>${escapeHtml(area.nombre)}</strong><small>${escapeHtml(area.sede)}</small></span>
+    </label>`).join('') || '<p class="inventory-empty">No hay áreas disponibles.</p>';
+
+    actualizarCampoAreasUsuario();
+  document.getElementById('usuarioFormPanel').classList.remove('hidden');
+  document.getElementById('usuarioNombres').focus();
+}
+
+function actualizarCampoAreasUsuario() {
+  const rolId = Number(document.getElementById('usuarioRol').value);
+  const rol = rolesCatalog.find(item => Number(item.id) === rolId);
+  const esSolicitante = rol?.nombre === 'SOLICITANTE';
+  document.getElementById('usuarioAreasField').classList.toggle('hidden', !esSolicitante);
+  if (!esSolicitante) {
+    document.querySelectorAll('#usuarioAreas input:checked').forEach(input => {
+      input.checked = false;
+    });
+  }
+}
+
+document.getElementById('usuarioRol').addEventListener('change', actualizarCampoAreasUsuario);
+
+async function guardarUsuario(event) {
+  event.preventDefault();
+  const password = document.getElementById('usuarioPassword').value;
+  const rolId = Number(document.getElementById('usuarioRol').value);
+  const rol = rolesCatalog.find(item => Number(item.id) === rolId);
+  const esSolicitante = rol?.nombre === 'SOLICITANTE';
+  const data = {
+    nombres: document.getElementById('usuarioNombres').value.trim(),
+    username: document.getElementById('usuarioUsername').value.trim(),
+    email: document.getElementById('usuarioEmail').value.trim(),
+    password: password,
+    rolId,
+    sedeId: Number(document.getElementById('usuarioSede').value) || null,
+    areaIds: esSolicitante
+      ? [...document.querySelectorAll('#usuarioAreas input:checked')].map(input => Number(input.value))
+      : [],
+    activo: usuarioEditando?.activo ?? true
+  };
+  if (!data.nombres || !data.username || !data.email || !data.rolId ||
+      (!usuarioEditando && password.length < 8) ||
+      (password.length > 0 && (password.length < 8 || password.length > 72))) {
+    NotificationService.warning('Completa los datos obligatorios. La contraseña debe tener entre 8 y 72 caracteres; puede quedar vacía al editar.');
+    return;
+  }
+  const button = document.getElementById('usuarioGuardar');
+  button.disabled = true;
+  try {
+    await api(usuarioEditando ? `/api/usuarios/${usuarioEditando.id}` : '/api/usuarios', {
+      method: usuarioEditando ? 'PUT' : 'POST',
+      body: JSON.stringify(data)
+    });
+    document.getElementById('usuarioFormPanel').classList.add('hidden');
+    usuarioEditando = null;
+    await loadUsuarios();
+    NotificationService.success('Usuario guardado correctamente.');
+  } catch (error) { await notifyError(error); }
+  finally { button.disabled = false; }
+}
+
+async function cambiarEstadoUsuario(id) {
+  const usuario = usuariosAdmin.find(item => item.id === id);
+  if (!usuario) return;
+  const desactivar = usuario.activo;
+  const ok = await NotificationService.confirm(
+    desactivar ? `El usuario ${usuario.username} perderá el acceso al sistema.` : `El usuario ${usuario.username} volverá a tener acceso.`,
+    desactivar ? 'Desactivar usuario' : 'Reactivar usuario',
+    desactivar ? 'Desactivar' : 'Reactivar');
+  if (!ok) return;
+  try {
+    if (desactivar) await api(`/api/usuarios/${id}`, { method: 'DELETE' });
+    else await api(`/api/usuarios/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        nombres: usuario.nombres,
+        username: usuario.username,
+        email: usuario.email,
+        password: '',
+        rolId: usuario.rolId,
+        sedeId: usuario.sedeId,
+        areaIds: usuario.areaIds || [],
+        activo: true
+      })
+    });
+    await loadUsuarios();
+    NotificationService.success(desactivar ? 'Usuario desactivado.' : 'Usuario reactivado.');
+  } catch (error) { await notifyError(error); }
+}
+
+document.getElementById('nuevoUsuario').addEventListener('click', () => abrirFormularioUsuario(null));
+document.getElementById('usuarioCancelar').addEventListener('click', () => {
+  usuarioEditando = null;
+  document.getElementById('usuarioFormPanel').classList.add('hidden');
+});
+document.getElementById('usuarioForm').addEventListener('submit', guardarUsuario);
+document.getElementById('usuarioBuscar').addEventListener('input', renderUsuarios);
+document.getElementById('usuarioEstado').addEventListener('change', renderUsuarios);

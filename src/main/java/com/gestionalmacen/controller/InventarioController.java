@@ -42,4 +42,9 @@ public class InventarioController {
     public ResponseEntity<MovimientoInventarioResponse> ajuste(@Valid @RequestBody AjusteInventarioRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.ajuste(request));
     }
+
+    @GetMapping("/movimientos")
+    public ResponseEntity<List<MovimientoInventarioResponse>> movimientos() {
+        return ResponseEntity.ok(service.listarMovimientos());
+    }
 }

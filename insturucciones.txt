@@ -1,1 +1,351 @@
-HOLA CAMBIA TUS CREDENCIALES EN PROPERTIES PARA TRABAJAR EN LOCAL 
+
+
+/*
+=========================================================
+ SISTEMA DE REQUERIMIENTOS
+ VISTAS, INDICES Y PROCEDIMIENTOS ALMACENADOS
+=========================================================
+*/
+
+USE SistemaRequerimiento_BD;
+GO
+
+
+/*=========================================================
+  1. VISTAS
+=========================================================
+
+ Una vista almacena una consulta SQL que puede reutilizarse
+ como si fuera una tabla virtual.
+*/
+
+
+-- 1.1 Inventario general por almacen
+
+CREATE OR ALTER VIEW vw_InventarioGeneral
+AS
+SELECT
+    i.id AS inventarioId,
+    a.id AS almacenId,
+    a.nombre AS almacen,
+    p.id AS productoId,
+    p.nombre AS producto,
+    um.nombre AS unidad,
+    i.existencia,
+    p.stock_minimo AS stockMinimo,
+    CASE
+        WHEN i.existencia < p.stock_minimo THEN 1
+        ELSE 0
+    END AS stockBajo
+FROM inventarios i
+INNER JOIN almacenes a ON i.almacen_id = a.id
+INNER JOIN productos p ON i.producto_id = p.id
+INNER JOIN unidades_medida um ON p.unidad_medida_id = um.id;
+GO
+
+
+-- 1.2 Requerimientos generales
+
+CREATE OR ALTER VIEW vw_RequerimientosGeneral
+AS
+SELECT
+    r.id AS requerimientoId,
+    r.numero,
+    r.fecha_solicitud AS fechaSolicitud,
+    a.id AS areaId,
+    a.nombre AS area,
+    al.nombre AS almacen,
+    u.nombres AS solicitante,
+    u.username AS usuario,
+    e.nombre AS estado,
+    r.observaciones
+FROM requerimientos r
+INNER JOIN areas a ON r.area_id = a.id
+INNER JOIN almacenes al ON r.almacen_id = al.id
+INNER JOIN usuarios u ON r.solicitante_id = u.id
+INNER JOIN estados_requerimiento e ON r.estado_id = e.id;
+GO
+
+
+-- 1.3 Detalle de requerimientos
+
+CREATE OR ALTER VIEW vw_DetalleRequerimientos
+AS
+SELECT
+    dr.id AS detalleId,
+    r.id AS requerimientoId,
+    r.numero,
+    p.id AS productoId,
+    p.nombre AS producto,
+    um.nombre AS unidad,
+    dr.cantidad_solicitada AS cantidadSolicitada,
+    dr.cantidad_despachada AS cantidadDespachada,
+    dr.cantidad_solicitada - dr.cantidad_despachada AS cantidadPendiente
+FROM detalle_requerimientos dr
+INNER JOIN requerimientos r ON dr.requerimiento_id = r.id
+INNER JOIN productos p ON dr.producto_id = p.id
+INNER JOIN unidades_medida um ON p.unidad_medida_id = um.id;
+GO
+
+
+-- 1.4 Despachos generales
+
+CREATE OR ALTER VIEW vw_DespachosGeneral
+AS
+SELECT
+    d.id AS despachoId,
+    r.numero AS numeroRequerimiento,
+    u.nombres AS despachador,
+    u.username AS usuarioDespachador,
+    d.fecha_inicio AS fechaInicio,
+    d.fecha_fin AS fechaFin,
+    d.estado
+FROM despachos d
+INNER JOIN requerimientos r ON d.requerimiento_id = r.id
+INNER JOIN usuarios u ON d.despachador_id = u.id;
+GO
+
+
+-- 1.5 Detalle de despachos
+
+CREATE OR ALTER VIEW vw_DetalleDespachos
+AS
+SELECT
+    dd.id AS detalleDespachoId,
+    d.id AS despachoId,
+    r.numero AS numeroRequerimiento,
+    p.nombre AS producto,
+    um.nombre AS unidad,
+    dr.cantidad_solicitada AS cantidadSolicitada,
+    dd.cantidad_entregada AS cantidadEntregada
+FROM detalle_despachos dd
+INNER JOIN despachos d ON dd.despacho_id = d.id
+INNER JOIN detalle_requerimientos dr
+    ON dd.detalle_requerimiento_id = dr.id
+INNER JOIN requerimientos r ON dr.requerimiento_id = r.id
+INNER JOIN productos p ON dr.producto_id = p.id
+INNER JOIN unidades_medida um ON p.unidad_medida_id = um.id;
+GO
+
+
+/*=========================================================
+  2. INDICES
+=========================================================
+
+ Un indice permite localizar registros mas eficientemente
+ cuando SQL Server puede utilizarlo.
+*/
+
+
+-- 2.1 Almacenes por sede
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = 'IX_almacenes_sede'
+      AND object_id = OBJECT_ID('almacenes')
+)
+    CREATE INDEX IX_almacenes_sede
+    ON almacenes(sede_id);
+GO
+
+
+-- 2.2 Despachos por requerimiento
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = 'IX_despachos_requerimiento'
+      AND object_id = OBJECT_ID('despachos')
+)
+    CREATE INDEX IX_despachos_requerimiento
+    ON despachos(requerimiento_id);
+GO
+
+
+-- 2.3 Despachos por despachador
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = 'IX_despachos_despachador'
+      AND object_id = OBJECT_ID('despachos')
+)
+    CREATE INDEX IX_despachos_despachador
+    ON despachos(despachador_id);
+GO
+
+
+-- 2.4 Detalles por despacho
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = 'IX_detalle_despachos_despacho'
+      AND object_id = OBJECT_ID('detalle_despachos')
+)
+    CREATE INDEX IX_detalle_despachos_despacho
+    ON detalle_despachos(despacho_id);
+GO
+
+
+-- 2.5 Inventarios por producto
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = 'IX_inventarios_producto'
+      AND object_id = OBJECT_ID('inventarios')
+)
+    CREATE INDEX IX_inventarios_producto
+    ON inventarios(producto_id);
+GO
+
+
+-- 2.6 Movimientos por inventario y fecha
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = 'IX_movimientos_inventario_fecha'
+      AND object_id = OBJECT_ID('movimientos_inventario')
+)
+    CREATE INDEX IX_movimientos_inventario_fecha
+    ON movimientos_inventario(inventario_id, fecha);
+GO
+
+
+-- 2.7 Productos por categoria
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = 'IX_productos_categoria'
+      AND object_id = OBJECT_ID('productos')
+)
+    CREATE INDEX IX_productos_categoria
+    ON productos(categoria_id);
+GO
+
+
+-- 2.8 Requerimientos por area, estado y fecha
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = 'IX_requerimientos_area_estado_fecha'
+      AND object_id = OBJECT_ID('requerimientos')
+)
+    CREATE INDEX IX_requerimientos_area_estado_fecha
+    ON requerimientos(area_id, estado_id, fecha_solicitud);
+GO
+
+
+-- 2.9 Requerimientos por almacen
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = 'IX_requerimientos_almacen'
+      AND object_id = OBJECT_ID('requerimientos')
+)
+    CREATE INDEX IX_requerimientos_almacen
+    ON requerimientos(almacen_id);
+GO
+
+
+-- 2.10 Usuarios por area
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = 'IX_usuario_areas_area'
+      AND object_id = OBJECT_ID('usuario_areas')
+)
+    CREATE INDEX IX_usuario_areas_area
+    ON usuario_areas(area_id);
+GO
+
+
+/*=========================================================
+  3. PROCEDIMIENTOS ALMACENADOS
+=========================================================
+
+ Un procedimiento almacena instrucciones SQL que pueden
+ ejecutarse nuevamente mediante parametros.
+*/
+
+
+-- 3.1 Consultar inventario por almacen
+
+CREATE OR ALTER PROCEDURE usp_ListarInventarioPorAlmacen
+    @AlmacenId BIGINT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT *
+    FROM vw_InventarioGeneral
+    WHERE @AlmacenId IS NULL
+       OR almacenId = @AlmacenId
+    ORDER BY almacen, producto;
+END;
+GO
+
+
+-- 3.2 Consultar requerimientos con filtros
+
+CREATE OR ALTER PROCEDURE usp_ListarRequerimientos
+    @FechaDesde DATE = NULL,
+    @FechaHasta DATE = NULL,
+    @AreaId BIGINT = NULL,
+    @Estado VARCHAR(30) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT *
+    FROM vw_RequerimientosGeneral
+    WHERE (@FechaDesde IS NULL OR fechaSolicitud >= @FechaDesde)
+      AND (@FechaHasta IS NULL OR fechaSolicitud < DATEADD(DAY, 1, @FechaHasta))
+      AND (@AreaId IS NULL OR areaId = @AreaId)
+      AND (@Estado IS NULL OR estado = @Estado)
+    ORDER BY fechaSolicitud DESC;
+END;
+GO
+
+
+-- 3.3 Consultar detalle de un requerimiento
+
+CREATE OR ALTER PROCEDURE usp_ConsultarDetalleRequerimiento
+    @RequerimientoId BIGINT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT *
+    FROM vw_DetalleRequerimientos
+    WHERE requerimientoId = @RequerimientoId
+    ORDER BY producto;
+END;
+GO
+
+
+/*=========================================================
+  4. PRUEBAS
+=========================================================*/
+
+
+-- Consultar vistas
+
+SELECT * FROM vw_InventarioGeneral;
+SELECT * FROM vw_RequerimientosGeneral;
+SELECT * FROM vw_DetalleRequerimientos;
+SELECT * FROM vw_DespachosGeneral;
+SELECT * FROM vw_DetalleDespachos;
+
+
+-- Ejecutar procedimientos
+
+EXEC usp_ListarInventarioPorAlmacen @AlmacenId = 1;
+
+EXEC usp_ListarRequerimientos;
+
+EXEC usp_ListarRequerimientos
+    @AreaId = 1,
+    @Estado = 'PENDIENTE';
+
+EXEC usp_ConsultarDetalleRequerimiento
+    @RequerimientoId = 1;
+GO
+

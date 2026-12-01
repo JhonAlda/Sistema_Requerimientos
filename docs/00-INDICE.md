@@ -16,6 +16,7 @@ Documentación técnica para importar como vault de Obsidian. La carpeta `docs` 
 - [[10-OPERACION]]
 - [[11-ESTADO-PENDIENTES]]
 - [[12-matriz-auditoria]]
+- [[13-VISTAS-PROCEDIMIENTOS-INDICES]]
 
 ## Datos actuales del proyecto
 

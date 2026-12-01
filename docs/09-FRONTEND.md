@@ -24,7 +24,29 @@
 - Requerimientos
 - Despachos
 - Inventario
-- Las vistas CRUD de usuarios, productos y catálogos no están integradas todavía.
+- CRUDs de almacenes, áreas, productos, usuarios y asignaciones
+- Consultas con vistas SQL y exportación CSV
+- Perfil de sesión del usuario autenticado
+
+## Perfil de usuario
+
+Al hacer clic en el nombre o avatar de la barra superior se muestra:
+
+- Nombre del usuario
+- Rol
+- ID de usuario
+- Nombre de usuario
+- Hora de inicio de sesión
+- Acción para cerrar sesión
+
+## Accesos por rol
+
+- SOLICITANTE: Requerimientos
+- ALMACENERO: Despachos e Inventario
+- SUPERVISOR: todos los módulos y consultas
+- ADMINISTRADOR: todos los módulos y consultas
+
+Los CRUDs están reunidos en la sección lateral **CRUDs**.
 
 ## Integración
 

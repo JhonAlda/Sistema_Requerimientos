@@ -32,6 +32,21 @@ button, input, select, textarea { font: inherit; }
 .topbar h1 { margin:0; font-size:22px; font-family:"Trebuchet MS",sans-serif; }
 .user-menu { display:flex; align-items:center; gap:10px; font-family:"Trebuchet MS",sans-serif; }
 .user-avatar { width:34px;height:34px;border-radius:50%;background:#dce9e4;color:var(--green-dark);display:grid;place-items:center;font-weight:700; }
+.user-menu { position:relative; }
+.profile-button { border:0; background:transparent; display:flex; align-items:center; gap:8px; color:inherit; cursor:pointer; font:600 13px "Trebuchet MS",sans-serif; }
+.profile-button svg { width:16px; color:var(--muted); transition:transform .2s; }
+.profile-button[aria-expanded="true"] svg { transform:rotate(180deg); }
+.profile-menu { position:absolute; right:0; top:44px; width:280px; padding:14px; border:1px solid var(--line); border-radius:10px; background:#fff; box-shadow:0 14px 34px rgba(23,32,42,.16); z-index:30; }
+.profile-heading { display:flex; align-items:center; gap:10px; padding-bottom:12px; border-bottom:1px solid var(--line); }
+.profile-heading strong,.profile-heading small { display:block; }
+.profile-heading small { margin-top:2px; color:var(--muted); text-transform:capitalize; }
+.profile-avatar { width:42px; height:42px; border-radius:50%; display:grid; place-items:center; background:#dce9e4; color:var(--green-dark); font-weight:800; }
+.profile-details { margin:10px 0; }
+.profile-details div { display:flex; justify-content:space-between; gap:12px; padding:6px 0; font-size:12px; }
+.profile-details dt { color:var(--muted); }
+.profile-details dd { margin:0; font-weight:700; text-align:right; }
+.profile-logout { width:100%; min-height:38px; border:1px solid #f0cbc7; border-radius:6px; background:#fff; color:var(--red); display:flex; align-items:center; justify-content:center; gap:8px; cursor:pointer; }
+.profile-logout svg { width:16px; }
 .content { padding:24px 28px 40px; max-width:1500px; margin:auto; }
 .view { display:none; }.view.active { display:block; }
 
@@ -302,6 +317,13 @@ th { color:var(--muted); font-size:12px; }
 
 .sql-chip { display:inline-block; margin-bottom:14px; padding:6px 10px; border-radius:6px; background:#18332a; color:#c8f0de; font:12px/1.4 Consolas,"Courier New",monospace; }
 
+.detail-summary { margin:0 0 14px; padding:12px 14px; border:1px solid var(--line); border-left:4px solid var(--green); border-radius:8px; background:#f7faf8; }
+.detail-summary > strong { display:block; margin-bottom:8px; color:#18332a; }
+.detail-summary-items { display:flex; flex-wrap:wrap; gap:18px; }
+.detail-summary-items span { display:grid; gap:2px; min-width:85px; }
+.detail-summary-items small { color:var(--muted); }
+.detail-summary-items b { font-size:16px; color:var(--green-dark); }
+
 .table-wrap table { min-width:560px; }
 .table-wrap thead th { background:#f3f6f5; text-transform:uppercase; letter-spacing:.03em; font-size:11px; position:sticky; top:0; }
 .table-wrap tbody tr:nth-child(even) { background:#fafcfb; }
@@ -312,8 +334,18 @@ td.actions .btn { height:32px; padding:0 9px; }
 .table-empty td { text-align:center; color:var(--muted); padding:28px 12px; }
 .table-loading td { text-align:center; color:var(--muted); padding:28px 12px; }
 
+.audit-panel { margin-top:18px; border-top:1px solid var(--line); padding-top:16px; }
+.audit-heading { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+.audit-heading h3 { margin:0 0 3px; font-size:15px; }
+.audit-heading p { margin:0; color:var(--muted); font-size:12px; }
+.assignment-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px; max-height:420px; overflow:auto; border:1px solid var(--line); border-radius:8px; padding:10px; background:#fafcfb; }
+.assignment-item { display:flex; align-items:flex-start; gap:9px; padding:9px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+.assignment-item input { margin-top:3px; }
+.assignment-item strong { display:block; font-size:13px; }
+.assignment-item small { color:var(--muted); }
+
 .status.activo, .status.finalizado, .status.disponible { background:#dff4ea; color:#087a5a; }
-.status.inactivo { background:#e8ecef; color:#52606d; }
+.status.inactivo, .status.inactiva { background:#e8ecef; color:#52606d; }
 .status.cancelado, .status.stock-bajo { background:#fde8e6; color:var(--red); }
 .status.en_proceso { background:#e8eaff; color:#3e4394; }
 

@@ -27,14 +27,32 @@
         <button class="nav-button" data-view="requerimientos"><i data-lucide="clipboard-list"></i><span>Requerimientos</span></button>
         <button class="nav-button" data-view="despachos"><i data-lucide="package-check"></i><span>Despachos</span></button>
         <button class="nav-button" data-view="inventario"><i data-lucide="boxes"></i><span>Inventario</span></button>
-        <button class="nav-button" data-view="almacenes"><i data-lucide="warehouse"></i><span>Almacenes</span></button>
+        <button class="nav-button" data-view="almacenes"><i data-lucide="sliders-horizontal"></i><span>CRUDs</span></button>
         <button class="nav-button" data-view="vistas"><i data-lucide="table-2"></i><span>Consultas</span></button>
       </nav>
       <div class="sidebar-footer"><button id="logoutButton" class="nav-button"><i data-lucide="log-out"></i><span>Cerrar sesión</span></button></div>
     </aside>
 
     <main class="main">
-      <header class="topbar"><h1 id="pageTitle">Dashboard</h1><div class="user-menu"><span id="userName">Usuario</span><div class="user-avatar" id="userInitial">U</div></div></header>
+      <header class="topbar">
+        <h1 id="pageTitle">Dashboard</h1>
+        <div class="user-menu">
+          <button id="profileButton" class="profile-button" type="button" aria-haspopup="true" aria-expanded="false">
+            <span id="userName">Usuario</span>
+            <span class="user-avatar" id="userInitial">U</span>
+            <i data-lucide="chevron-down"></i>
+          </button>
+          <div id="profileMenu" class="profile-menu hidden" role="menu">
+            <div class="profile-heading"><span class="profile-avatar" id="profileInitial">U</span><div><strong id="profileName">Usuario</strong><small id="profileRole">Rol</small></div></div>
+            <dl class="profile-details">
+              <div><dt>ID de usuario</dt><dd id="profileId">—</dd></div>
+              <div><dt>Usuario</dt><dd id="profileUsername">—</dd></div>
+              <div><dt>Inicio de sesión</dt><dd id="profileStarted">—</dd></div>
+            </dl>
+            <button id="profileLogout" class="profile-logout" type="button"><i data-lucide="log-out"></i>Cerrar sesión</button>
+          </div>
+        </div>
+      </header>
       <div class="content">
         <section id="dashboardView" class="view active">
           <div class="metrics">
@@ -61,7 +79,6 @@
               <label class="field">Empresa<input id="companyName" value="Restaurante LovelY" readonly></label>
               <label class="field">Sede / almacén destino<select id="warehouseSelect" required></select></label>
               <label class="field">Área solicitante<select id="areaSelect" required></select></label>
-              <label class="field">Turno<input id="shiftDisplay" readonly value="Según área"></label>
               <label class="field">Responsable de la solicitud<input id="areaResponsible" readonly></label>
               <label class="field">Fecha del requerimiento<input id="requestDate" type="date" readonly></label>
               <label class="field">Registrado por<input id="requestUser" readonly></label>
@@ -122,15 +139,30 @@
           <h2 id="inventoryWarehouseTitle">Inventario del almacén</h2>
           <p id="inventoryWarehouseDescription"></p>
         </div>
-
-        <button id="backToWarehouses" class="btn" type="button">
-          <i data-lucide="arrow-left"></i>
-          Volver a almacenes
-        </button>
+        <div class="toolbar">
+          <button id="addWarehouseStockButton" class="btn btn-primary" type="button"><i data-lucide="package-plus"></i>Agregar stock</button>
+          <button id="backToWarehouses" class="btn" type="button"><i data-lucide="arrow-left"></i>Volver a almacenes</button>
+        </div>
       </div>
 
       <div class="panel-body">
         <div id="warehouseInventorySummary" class="inventory-summary"></div>
+
+        <article id="addWarehouseStockForm" class="panel form-panel hidden">
+          <div class="panel-header">
+            <h2>Agregar stock al almacén</h2>
+            <button id="cancelWarehouseStock" class="btn" type="button"><i data-lucide="x"></i>Cancelar</button>
+          </div>
+          <form id="warehouseStockForm" class="panel-body" novalidate>
+            <div class="form-grid">
+              <label class="field"><span>Producto</span><select id="warehouseStockProduct" required></select></label>
+              <label class="field"><span>Cantidad</span><input id="warehouseStockQuantity" type="number" min="0.001" step="0.001" required></label>
+              <label class="field"><span>Referencia</span><input id="warehouseStockReference" maxlength="100" placeholder="Ej. Compra 001"></label>
+              <label class="field full"><span>Observación</span><textarea id="warehouseStockObservation" maxlength="1000" required></textarea></label>
+            </div>
+            <div class="toolbar form-actions"><button id="saveWarehouseStock" class="btn btn-primary" type="submit"><i data-lucide="save"></i>Agregar stock</button></div>
+          </form>
+        </article>
 
         <div class="table-wrap">
           <table>
@@ -146,6 +178,23 @@
             <tbody id="warehouseInventoryBody"></tbody>
           </table>
         </div>
+
+        <div class="audit-panel">
+          <div class="audit-heading">
+            <div><h3>Auditoría de este almacén</h3><p id="stockAuditWarehouseDescription">Entradas, ajustes y salidas del inventario.</p></div>
+            <button id="refreshStockAudit" class="btn" type="button"><i data-lucide="refresh-cw"></i>Actualizar</button>
+          </div>
+          <div class="filter-bar">
+            <label class="field filter-grow"><span>Buscar movimiento</span><input id="stockAuditSearch" type="search" placeholder="Producto o referencia"></label>
+            <label class="field"><span>Tipo</span><select id="stockAuditType"><option value="todos">Todos</option><option value="ENTRADA">Entradas</option><option value="AJUSTE_POSITIVO">Ajustes positivos</option><option value="AJUSTE_NEGATIVO">Ajustes negativos</option><option value="SALIDA">Salidas</option></select></label>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Fecha</th><th>Tipo</th><th>Producto</th><th>Cantidad</th><th>Saldo</th><th>Referencia</th></tr></thead>
+              <tbody id="stockAuditBody"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </article>
   </div>
@@ -153,6 +202,15 @@
 </section>
 
         <section id="almacenesView" class="view">
+          <div id="administracionTabs" class="tabs" role="tablist">
+            <button type="button" role="tab" class="tab active" data-admin-tab="almacenes">Almacenes</button>
+            <button type="button" role="tab" class="tab" data-admin-tab="areas">Áreas</button>
+            <button type="button" role="tab" class="tab" data-admin-tab="productos">Productos</button>
+            <button type="button" role="tab" class="tab" data-admin-tab="asignacion">Asignación a almacenes</button>
+            <button type="button" role="tab" class="tab" data-admin-tab="usuarios">Usuarios</button>
+          </div>
+
+          <div class="admin-panel active" data-admin-panel="almacenes">
           <article class="panel">
             <div class="panel-header">
               <div><h2>Almacenes</h2><p class="panel-hint" id="almacenesResumen"></p></div>
@@ -177,14 +235,95 @@
               <div class="toolbar form-actions"><button id="almacenGuardar" class="btn btn-primary" type="submit"><i data-lucide="save"></i>Guardar</button></div>
             </form>
           </article>
+          </div>
+
+          <div class="admin-panel hidden" data-admin-panel="areas">
+            <article class="panel">
+              <div class="panel-header"><div><h2>Áreas</h2><p class="panel-hint" id="areasResumen"></p></div><button id="nuevaArea" class="btn btn-primary" type="button"><i data-lucide="plus"></i>Nueva área</button></div>
+              <div class="panel-body">
+                <div class="filter-bar"><label class="field filter-grow"><span>Buscar</span><input id="areaBuscar" type="search" placeholder="Nombre o sede"></label><label class="field"><span>Estado</span><select id="areaEstado"><option value="todos">Todos</option><option value="activos" selected>Activas</option><option value="inactivos">Inactivas</option></select></label></div>
+                <div class="table-wrap"><table><thead id="areasHead"></thead><tbody id="areasBody"></tbody></table></div>
+              </div>
+            </article>
+            <article id="areaFormPanel" class="panel form-panel hidden">
+              <div class="panel-header"><h2 id="areaFormTitulo">Nueva área</h2><button id="areaCancelar" class="btn" type="button"><i data-lucide="x"></i>Cancelar</button></div>
+              <form id="areaForm" class="panel-body" novalidate>
+                <div class="form-grid">
+                  <label class="field"><span>Sede</span><select id="areaSede" required></select><small class="field-error" data-error-for="areaSede"></small></label>
+                  <label class="field"><span>Nombre</span><input id="areaNombre" maxlength="150" required><small class="field-error" data-error-for="areaNombre"></small></label>
+                </div>
+                <div class="toolbar form-actions"><button id="areaGuardar" class="btn btn-primary" type="submit"><i data-lucide="save"></i>Guardar</button></div>
+              </form>
+            </article>
+          </div>
+
+          <div class="admin-panel hidden" data-admin-panel="productos">
+            <article class="panel">
+              <div class="panel-header"><div><h2>Productos</h2><p class="panel-hint" id="productosResumen"></p></div><button id="nuevoProducto" class="btn btn-primary" type="button"><i data-lucide="plus"></i>Nuevo producto</button></div>
+              <div class="panel-body">
+                <div class="filter-bar"><label class="field filter-grow"><span>Buscar</span><input id="productoBuscar" type="search" placeholder="SKU, nombre o categoría"></label><label class="field"><span>Estado</span><select id="productoEstado"><option value="todos">Todos</option><option value="activos" selected>Activos</option><option value="inactivos">Inactivos</option></select></label></div>
+                <div class="table-wrap"><table><thead id="productosHead"></thead><tbody id="productosBody"></tbody></table></div>
+              </div>
+            </article>
+            <article id="productoFormPanel" class="panel form-panel hidden">
+              <div class="panel-header"><h2 id="productoFormTitulo">Nuevo producto</h2><button id="productoCancelar" class="btn" type="button"><i data-lucide="x"></i>Cancelar</button></div>
+              <form id="productoForm" class="panel-body" novalidate>
+                <div class="form-grid">
+                  <label class="field"><span>SKU</span><input id="productoSku" maxlength="50"></label>
+                  <label class="field"><span>Nombre</span><input id="productoNombre" maxlength="150" required><small class="field-error" data-error-for="productoNombre"></small></label>
+                  <label class="field"><span>Categoría</span><select id="productoCategoria" required></select><small class="field-error" data-error-for="productoCategoria"></small></label>
+                  <label class="field"><span>Unidad de medida</span><select id="productoUnidad" required></select><small class="field-error" data-error-for="productoUnidad"></small></label>
+                  <label class="field"><span>Stock mínimo</span><input id="productoStockMinimo" type="number" min="0" step="0.001" value="0" required><small class="field-error" data-error-for="productoStockMinimo"></small></label>
+                </div>
+                <div class="toolbar form-actions"><button id="productoGuardar" class="btn btn-primary" type="submit"><i data-lucide="save"></i>Guardar</button></div>
+              </form>
+            </article>
+          </div>
+
+          <div class="admin-panel hidden" data-admin-panel="asignacion">
+            <article class="panel">
+              <div class="panel-header"><div><h2>Asignación de productos</h2><p class="panel-hint">Selecciona los productos disponibles en cada almacén.</p></div></div>
+              <div class="panel-body">
+                <div class="filter-bar"><label class="field"><span>Almacén</span><select id="asignacionAlmacen"></select></label><label class="field filter-grow"><span>Buscar producto</span><input id="asignacionBuscar" type="search" placeholder="SKU o nombre"></label></div>
+                <div id="asignacionProductos" class="assignment-grid"></div>
+                <div class="toolbar form-actions"><button id="guardarAsignacion" class="btn btn-primary" type="button"><i data-lucide="save"></i>Guardar asignación</button></div>
+              </div>
+            </article>
+          </div>
+
+          <div class="admin-panel hidden" data-admin-panel="usuarios">
+            <article class="panel">
+              <div class="panel-header"><div><h2>Usuarios</h2><p class="panel-hint" id="usuariosResumen"></p></div><button id="nuevoUsuario" class="btn btn-primary" type="button"><i data-lucide="plus"></i>Nuevo usuario</button></div>
+              <div class="panel-body">
+                <div class="filter-bar"><label class="field filter-grow"><span>Buscar</span><input id="usuarioBuscar" type="search" placeholder="Nombre, usuario o correo"></label><label class="field"><span>Estado</span><select id="usuarioEstado"><option value="todos">Todos</option><option value="activos" selected>Activos</option><option value="inactivos">Inactivos</option></select></label></div>
+                <div class="table-wrap"><table><thead id="usuariosHead"></thead><tbody id="usuariosBody"></tbody></table></div>
+              </div>
+            </article>
+            <article id="usuarioFormPanel" class="panel form-panel hidden">
+              <div class="panel-header"><h2 id="usuarioFormTitulo">Nuevo usuario</h2><button id="usuarioCancelar" class="btn" type="button"><i data-lucide="x"></i>Cancelar</button></div>
+              <form id="usuarioForm" class="panel-body" novalidate>
+                <div class="form-grid">
+                  <label class="field"><span>Nombres</span><input id="usuarioNombres" maxlength="100" required></label>
+                  <label class="field"><span>Usuario</span><input id="usuarioUsername" maxlength="100" required></label>
+                  <label class="field"><span>Correo</span><input id="usuarioEmail" type="email" maxlength="150" required></label>
+                  <label class="field"><span>Contraseña</span><input id="usuarioPassword" type="password" minlength="8" maxlength="72" autocomplete="new-password"></label>
+                  <label class="field"><span>Rol</span><select id="usuarioRol" required></select></label>
+                  <label class="field"><span>Sede</span><select id="usuarioSede"></select></label>
+                  <label id="usuarioAreasField" class="field full"><span>Áreas asignadas</span><div id="usuarioAreas" class="assignment-grid"></div></label>
+                </div>
+                <div class="toolbar form-actions"><button id="usuarioGuardar" class="btn btn-primary" type="submit"><i data-lucide="save"></i>Guardar usuario</button></div>
+              </form>
+            </article>
+          </div>
         </section>
 
         <section id="vistasView" class="view">
           <article class="panel">
-            <div class="panel-header"><div><h2 id="vistaTitulo">Consultas</h2><p class="panel-hint" id="vistaResumen"></p></div><button id="vistaRefrescar" class="btn btn-primary" type="button"><i data-lucide="search"></i>Consultar</button></div>
+            <div class="panel-header"><div><h2 id="vistaTitulo">Consultas</h2><p class="panel-hint" id="vistaResumen"></p></div><div class="toolbar"><button id="vistaLimpiar" class="btn" type="button"><i data-lucide="eraser"></i>Limpiar</button><button id="vistaExportar" class="btn" type="button"><i data-lucide="download"></i>CSV</button><button id="vistaRefrescar" class="btn btn-primary" type="button"><i data-lucide="search"></i>Consultar</button></div></div>
             <div class="panel-body">
               <div id="vistaTabs" class="tabs" role="tablist"></div>
               <div id="vistaFiltros" class="filter-bar"></div>
+              <div id="vistaDetalleResumen" class="detail-summary hidden"></div>
               <code id="vistaSql" class="sql-chip"></code>
               <div class="table-wrap"><table><thead id="vistaHead"></thead><tbody id="vistaBody"></tbody></table></div>
             </div>

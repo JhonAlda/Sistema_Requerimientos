@@ -48,4 +48,14 @@ class RequestValidationTest {
         assertFalse(validator.validate(request, OnCreate.class).isEmpty());
         assertTrue(validator.validate(request, OnUpdate.class).isEmpty());
     }
+
+    @Test
+    void contrasenaPuedeSerVaciaAlActualizarPeroDebeTenerLongitudValidaSiSeInforma() {
+        var vacia = new UsuarioRequest("Usuario", "usuario", "usuario@example.test", "", 2L, null, null);
+        assertTrue(validator.validate(vacia, OnUpdate.class).isEmpty());
+
+        var corta = new UsuarioRequest("Usuario", "usuario", "usuario@example.test", "1234567", 2L, null, null);
+        assertTrue(validator.validate(corta, OnUpdate.class).stream()
+            .anyMatch(error -> error.getPropertyPath().toString().equals("password")));
+    }
 }

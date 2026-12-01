@@ -13,5 +13,6 @@ public record ProductoRequest(
     @NotBlank @Size(max = 150) String nombre,
     @NotNull @Positive Long categoriaId,
     @NotNull @Positive Long unidadMedidaId,
-    @NotNull @PositiveOrZero @DecimalMin("0.000") BigDecimal stockMinimo
+    @NotNull @PositiveOrZero @DecimalMin("0.000") BigDecimal stockMinimo,
+    Boolean activo
 ) {}

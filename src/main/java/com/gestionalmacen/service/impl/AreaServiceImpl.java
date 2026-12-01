@@ -46,6 +46,7 @@ public class AreaServiceImpl implements AreaService {
         Area area = buscar(id);
         area.setSede(buscarSede(r.sedeId()));
         area.setNombre(r.nombre().trim());
+        if (r.activa() != null) area.setActiva(r.activa());
         return toResponse(repository.save(area));
     }
 

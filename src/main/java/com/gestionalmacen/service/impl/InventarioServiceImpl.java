@@ -111,6 +111,12 @@ public class InventarioServiceImpl implements InventarioService {
         return toMovementResponse(movimiento);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<MovimientoInventarioResponse> listarMovimientos() {
+        return movimientoRepository.listarTodos().stream().map(this::toMovementResponse).toList();
+    }
+
     private Almacen buscarAlmacen(Long id) {
         return almacenRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Almacén no encontrado: " + id));

@@ -17,6 +17,8 @@ Todas las rutas se encuentran bajo `/api`.
 - `DELETE /api/usuarios/{id}`
 - `GET /api/roles`
 
+Solo los usuarios con rol `SOLICITANTE` pueden tener áreas asignadas mediante `areaIds`. El usuario conectado no aparece en el listado administrativo. Los demás roles reciben `areaIds` vacío y sus áreas anteriores se eliminan al cambiar de rol.
+
 ## Catálogos
 
 - `GET|POST /api/sedes`
@@ -61,8 +63,19 @@ Soporta filtros `nombre` y `categoriaId`, además de paginación Spring.
 
 - `GET /api/inventario`
 - `GET /api/inventario/almacen/{almacenId}`
+- `GET /api/inventario/movimientos`
 - `POST /api/inventario/entradas`
 - `POST /api/inventario/ajustes`
+
+## Consultas con vistas y procedimientos almacenados
+
+- `GET /api/vistas/inventario`
+- `GET /api/vistas/requerimientos`
+- `GET /api/vistas/requerimientos/detalle`
+- `GET /api/vistas/despachos`
+- `GET /api/vistas/despachos/detalle`
+
+Ver [[13-VISTAS-PROCEDIMIENTOS-INDICES]] para el detalle de vistas, procedimientos e índices utilizados.
 
 ## Reportes y dashboard
 

@@ -11,12 +11,20 @@ public class GestionAlmacenApplication {
 
         SpringApplication.run(GestionAlmacenApplication.class, args);
 
-        System.out.println("========================================");
-        System.out.println("   SISTEMA DE GESTION DE ALMACEN");
-        System.out.println("========================================");
-        System.out.println("   APLICACION INICIADA CORRECTAMENTE");
-        System.out.println("   SERVIDOR SPRING BOOT EN EJECUCION");
-        System.out.println("========================================");
-    }
+       System.out.println();
+       System.out.println("  +----------------------------------+");
+       System.out.println("  |                                  |");
+       System.out.println("  |          HOLA MUNDO              |");
+       System.out.println("  |                                  |");
+       System.out.println("  |             \\   /                |");
+       System.out.println("  |              .-.                 |");
+       System.out.println("  |         --- (o o) ---            |");
+       System.out.println("  |              '-'                 |");
+       System.out.println("  |                                  |");
+       System.out.println("  |        BIENVENIDO AL SISTEMA     |");
+       System.out.println("  |                                  |");
+       System.out.println("  +----------------------------------+");
+       System.out.println();
+   }
 
 }

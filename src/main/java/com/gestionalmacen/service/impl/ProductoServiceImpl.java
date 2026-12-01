@@ -60,6 +60,7 @@ public class ProductoServiceImpl implements ProductoService {
         producto.setCategoria(categoria);
         producto.setUnidadMedida(unidad);
         producto.setStockMinimo(request.stockMinimo());
+        if (request.activo() != null) producto.setActivo(request.activo());
         return ProductoMapper.toResponse(productoRepository.save(producto));
     }
 

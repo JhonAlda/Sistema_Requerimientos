@@ -58,31 +58,48 @@ public class VistaRepository {
 
     /** SELECT * FROM vw_InventarioGeneral (RF-06) con filtros opcionales. */
     public List<VistaInventario> inventario(Long almacenId, boolean soloStockBajo) {
-        List<String> w = new ArrayList<>();
         MapSqlParameterSource p = new MapSqlParameterSource();
-        if (almacenId != null) { w.add("almacenId = :almacenId"); p.addValue("almacenId", almacenId); }
-        if (soloStockBajo) w.add("stockBajo = 1"); // RF-07
-        return jdbc.query("SELECT * FROM vw_InventarioGeneral" + where(w) + " ORDER BY almacen, producto", p, INVENTARIO);
+        p.addValue("AlmacenId", almacenId);
+        List<VistaInventario> rows = jdbc.query(
+            "EXEC usp_ListarInventarioPorAlmacen @AlmacenId = :AlmacenId",
+            p,
+            INVENTARIO);
+        if (soloStockBajo) return rows.stream().filter(VistaInventario::stockBajo).toList();
+        return rows;
     }
 
     /** SELECT * FROM vw_RequerimientosGeneral (RF-01, RF-08) con filtros por fecha, área y estado. */
     public List<VistaRequerimiento> requerimientos(Long areaId, String estado, LocalDateTime desde, LocalDateTime hasta) {
-        List<String> w = new ArrayList<>();
         MapSqlParameterSource p = new MapSqlParameterSource();
-        if (areaId != null) { w.add("areaId = :areaId"); p.addValue("areaId", areaId); }
-        if (estado != null && !estado.isBlank()) { w.add("estado = :estado"); p.addValue("estado", estado.trim().toUpperCase()); }
-        if (desde != null) { w.add("fechaSolicitud >= :desde"); p.addValue("desde", Timestamp.valueOf(desde)); }
-        if (hasta != null) { w.add("fechaSolicitud <= :hasta"); p.addValue("hasta", Timestamp.valueOf(hasta)); }
-        return jdbc.query("SELECT * FROM vw_RequerimientosGeneral" + where(w) + " ORDER BY fechaSolicitud DESC", p, REQUERIMIENTO);
+        p.addValue("AreaId", areaId);
+        p.addValue("Estado", estado == null || estado.isBlank() ? null : estado.trim().toUpperCase());
+        p.addValue("FechaDesde", desde == null ? null : java.sql.Date.valueOf(desde.toLocalDate()));
+        p.addValue("FechaHasta", hasta == null ? null : java.sql.Date.valueOf(hasta.toLocalDate()));
+        return jdbc.query(
+            "EXEC usp_ListarRequerimientos @FechaDesde = :FechaDesde, @FechaHasta = :FechaHasta, " +
+            "@AreaId = :AreaId, @Estado = :Estado",
+            p,
+            REQUERIMIENTO);
     }
 
     /** SELECT * FROM vw_DetalleRequerimientos (RF-02, RF-05). */
     public List<VistaDetalleRequerimiento> detalleRequerimientos(Long requerimientoId, boolean soloPendientes) {
-        List<String> w = new ArrayList<>();
         MapSqlParameterSource p = new MapSqlParameterSource();
-        if (requerimientoId != null) { w.add("requerimientoId = :reqId"); p.addValue("reqId", requerimientoId); }
-        if (soloPendientes) w.add("cantidadPendiente > 0");
-        return jdbc.query("SELECT * FROM vw_DetalleRequerimientos" + where(w) + " ORDER BY numero, producto", p, DETALLE_REQ);
+        if (requerimientoId == null) {
+            List<VistaDetalleRequerimiento> rows = jdbc.query(
+                "SELECT * FROM vw_DetalleRequerimientos ORDER BY numero, producto",
+                p,
+                DETALLE_REQ);
+            if (soloPendientes) return rows.stream().filter(row -> row.cantidadPendiente().compareTo(java.math.BigDecimal.ZERO) > 0).toList();
+            return rows;
+        }
+        p.addValue("RequerimientoId", requerimientoId);
+        List<VistaDetalleRequerimiento> rows = jdbc.query(
+            "EXEC usp_ConsultarDetalleRequerimiento @RequerimientoId = :RequerimientoId",
+            p,
+            DETALLE_REQ);
+        if (soloPendientes) return rows.stream().filter(row -> row.cantidadPendiente().compareTo(java.math.BigDecimal.ZERO) > 0).toList();
+        return rows;
     }
 
     /** SELECT * FROM vw_DespachosGeneral (RF-03). */

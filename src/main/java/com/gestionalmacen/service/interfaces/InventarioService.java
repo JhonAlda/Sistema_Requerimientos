@@ -11,4 +11,5 @@ public interface InventarioService {
     List<InventarioResponse> listarPorAlmacen(Long almacenId);
     MovimientoInventarioResponse entrada(MovimientoInventarioRequest request);
     MovimientoInventarioResponse ajuste(AjusteInventarioRequest request);
+    List<MovimientoInventarioResponse> listarMovimientos();
 }

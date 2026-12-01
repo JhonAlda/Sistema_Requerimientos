@@ -41,6 +41,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(authorize -> authorize
                 .requestMatchers("/", "/index.html", "/css/**", "/js/**", "/img/**", "/api/auth/login", "/api/auth/logout", "/api/auth/csrf", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 .requestMatchers("/api/usuarios/**", "/api/roles/**").hasRole("ADMINISTRADOR")
+                .requestMatchers("/api/dashboard/**").hasAnyRole("ADMINISTRADOR", "SUPERVISOR")
                 .requestMatchers("/api/reportes/**").hasAnyRole("ADMINISTRADOR", "SUPERVISOR")
                 .requestMatchers("/api/despachos/**", "/api/inventario/**").hasAnyRole("ALMACENERO", "SUPERVISOR", "ADMINISTRADOR")
                 .requestMatchers(HttpMethod.GET, "/api/**").authenticated()
