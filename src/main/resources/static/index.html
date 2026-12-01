@@ -27,6 +27,7 @@
         <button class="nav-button" data-view="requerimientos"><i data-lucide="clipboard-list"></i><span>Requerimientos</span></button>
         <button class="nav-button" data-view="despachos"><i data-lucide="package-check"></i><span>Despachos</span></button>
         <button class="nav-button" data-view="inventario"><i data-lucide="boxes"></i><span>Inventario</span></button>
+        <button class="nav-button" data-view="vistas"><i data-lucide="table-2"></i><span>Consultas</span></button>
       </nav>
       <div class="sidebar-footer"><button id="logoutButton" class="nav-button"><i data-lucide="log-out"></i><span>Cerrar sesión</span></button></div>
     </aside>
@@ -149,6 +150,18 @@
   </div>
 
 </section>
+
+        <section id="vistasView" class="view">
+          <article class="panel">
+            <div class="panel-header"><h2 id="vistaTitulo">Consultas sobre las vistas SQL</h2><button id="vistaRefrescar" class="btn" type="button"><i data-lucide="refresh-cw"></i>Consultar</button></div>
+            <div class="panel-body">
+              <div id="vistaTabs" class="toolbar" style="flex-wrap:wrap;margin-bottom:12px"></div>
+              <div id="vistaFiltros" class="toolbar" style="flex-wrap:wrap;margin-bottom:12px"></div>
+              <p id="vistaSql" style="font-family:monospace;font-size:13px;margin:0 0 12px"></p>
+              <div class="table-wrap"><table><thead id="vistaHead"></thead><tbody id="vistaBody"></tbody></table></div>
+            </div>
+          </article>
+        </section>
       </div>
     </main>
   </div>

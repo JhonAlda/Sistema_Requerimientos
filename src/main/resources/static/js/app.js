@@ -89,13 +89,13 @@ document.getElementById('logoutButton').addEventListener('click', async () => {
   });
 });
 
-const titles = { dashboard: 'Dashboard', requerimientos: 'Requerimientos', despachos: 'Despachos', inventario: 'Inventario' };
+const titles = { dashboard: 'Dashboard', requerimientos: 'Requerimientos', despachos: 'Despachos', inventario: 'Inventario', vistas: 'Consultas' };
 function applyRoleVisibility() {
   const viewsByRole = {
     SOLICITANTE: ['dashboard', 'requerimientos'],
-    ALMACENERO: ['dashboard', 'despachos', 'inventario'],
-    SUPERVISOR: ['dashboard', 'requerimientos', 'despachos', 'inventario'],
-    ADMINISTRADOR: ['dashboard', 'requerimientos', 'despachos', 'inventario']
+    ALMACENERO: ['dashboard', 'despachos', 'inventario', 'vistas'],
+    SUPERVISOR: ['dashboard', 'requerimientos', 'despachos', 'inventario', 'vistas'],
+    ADMINISTRADOR: ['dashboard', 'requerimientos', 'despachos', 'inventario', 'vistas']
   };
   const allowedViews = viewsByRole[currentUser?.rol] || ['dashboard'];
   document.querySelectorAll('.nav-button[data-view]').forEach(button => {
@@ -117,6 +117,7 @@ document.querySelectorAll('.nav-button[data-view]').forEach(button => button.add
     if (button.dataset.view === 'requerimientos') await loadRequirements();
     if (button.dataset.view === 'despachos') await loadDispatches();
     if (button.dataset.view === 'inventario') await loadInventory();
+    if (button.dataset.view === 'vistas') await loadVistas();
   } catch (error) { await notifyError(error); }
   finally {
     button.disabled = false;
@@ -676,4 +677,69 @@ document.getElementById('createRequirementForm').addEventListener('submit', asyn
       await loadRequirements();
     } catch (error) { await notifyError(error); }
   });
+});
+
+
+// ---- Consultas sobre las vistas SQL (/api/vistas/**) ----
+const fmtDate = v => v ? new Date(v).toLocaleString('es-PE') : '';
+const fmtQty = v => formatQuantity(v);
+const VISTAS = {
+  requerimientos: { label: 'Requerimientos', vista: 'vw_RequerimientosGeneral', url: '/api/vistas/requerimientos', roles: ['ALMACENERO', 'SUPERVISOR', 'ADMINISTRADOR'],
+    filtros: [['areaId', 'Área (id)', 'number'], ['estado', 'Estado', 'select', ['', 'PENDIENTE', 'EN_PROCESO', 'PARCIAL', 'ATENDIDO', 'CANCELADO']], ['desde', 'Desde', 'datetime-local'], ['hasta', 'Hasta', 'datetime-local']],
+    cols: [['numero', 'Número'], ['fechaSolicitud', 'Fecha', fmtDate], ['area', 'Área'], ['almacen', 'Almacén'], ['solicitante', 'Solicitante'], ['estado', 'Estado'], ['observaciones', 'Observaciones']] },
+  detalle: { label: 'Detalle de requerimientos', vista: 'vw_DetalleRequerimientos', url: '/api/vistas/requerimientos/detalle', roles: ['ALMACENERO', 'SUPERVISOR', 'ADMINISTRADOR'],
+    filtros: [['requerimientoId', 'Requerimiento (id)', 'number'], ['soloPendientes', 'Solo pendientes', 'checkbox']],
+    cols: [['numero', 'Requerimiento'], ['producto', 'Producto'], ['unidad', 'Unidad'], ['cantidadSolicitada', 'Solicitada', fmtQty], ['cantidadDespachada', 'Despachada', fmtQty], ['cantidadPendiente', 'Pendiente', fmtQty]] },
+  despachos: { label: 'Despachos', vista: 'vw_DespachosGeneral', url: '/api/vistas/despachos', roles: ['ALMACENERO', 'SUPERVISOR', 'ADMINISTRADOR'],
+    filtros: [['numeroRequerimiento', 'N.º requerimiento', 'text']],
+    cols: [['despachoId', 'Despacho'], ['numeroRequerimiento', 'Requerimiento'], ['despachador', 'Despachador'], ['fechaInicio', 'Inicio', fmtDate], ['fechaFin', 'Fin', fmtDate], ['estado', 'Estado']] },
+  detalleDespachos: { label: 'Detalle de despachos', vista: 'vw_DetalleDespachos', url: '/api/vistas/despachos/detalle', roles: ['ALMACENERO', 'SUPERVISOR', 'ADMINISTRADOR'],
+    filtros: [['despachoId', 'Despacho (id)', 'number']],
+    cols: [['despachoId', 'Despacho'], ['numeroRequerimiento', 'Requerimiento'], ['producto', 'Producto'], ['unidad', 'Unidad'], ['cantidadSolicitada', 'Solicitada', fmtQty], ['cantidadEntregada', 'Entregada', fmtQty]] },
+  inventario: { label: 'Inventario', vista: 'vw_InventarioGeneral', url: '/api/vistas/inventario', roles: ['ALMACENERO', 'SUPERVISOR', 'ADMINISTRADOR'],
+    filtros: [['almacenId', 'Almacén (id)', 'number'], ['soloStockBajo', 'Solo stock bajo', 'checkbox']],
+    cols: [['almacen', 'Almacén'], ['producto', 'Producto'], ['unidad', 'Unidad'], ['existencia', 'Existencia', fmtQty], ['stockMinimo', 'Stock mínimo', fmtQty], ['stockBajo', 'Stock bajo', v => v ? 'SÍ' : 'No']] }
+};
+let vistaActiva;
+
+function renderVistaFiltros() {
+  const v = VISTAS[vistaActiva];
+  document.getElementById('vistaTitulo').textContent = v.label;
+  document.getElementById('vistaSql').textContent = `SELECT * FROM ${v.vista};`;
+  document.getElementById('vistaFiltros').innerHTML = v.filtros.map(([name, label, type, options]) => {
+    if (type === 'select') return `<label>${escapeHtml(label)} <select data-filtro="${name}">${options.map(o => `<option value="${o}">${o || 'Todos'}</option>`).join('')}</select></label>`;
+    if (type === 'checkbox') return `<label><input type="checkbox" data-filtro="${name}"> ${escapeHtml(label)}</label>`;
+    return `<label>${escapeHtml(label)} <input type="${type}" data-filtro="${name}"></label>`;
+  }).join('');
+}
+
+async function ejecutarVista() {
+  const v = VISTAS[vistaActiva];
+  const params = new URLSearchParams();
+  document.querySelectorAll('#vistaFiltros [data-filtro]').forEach(el => {
+    const value = el.type === 'checkbox' ? (el.checked ? 'true' : '') : el.value;
+    if (value) params.set(el.dataset.filtro, value);
+  });
+  const rows = await api(v.url + (params.toString() ? '?' + params : ''));
+  document.getElementById('vistaHead').innerHTML = '<tr>' + v.cols.map(c => `<th>${escapeHtml(c[1])}</th>`).join('') + '</tr>';
+  document.getElementById('vistaBody').innerHTML = rows.map(row => '<tr>' + v.cols.map(([key, , fmt]) =>
+    `<td>${escapeHtml(fmt ? fmt(row[key]) : row[key])}</td>`).join('') + '</tr>').join('')
+    || `<tr><td colspan="${v.cols.length}">Sin resultados</td></tr>`;
+}
+
+async function loadVistas() {
+  const permitidas = Object.entries(VISTAS).filter(([, v]) => v.roles.includes(currentUser?.rol));
+  if (!permitidas.length) return;
+  if (!vistaActiva || !VISTAS[vistaActiva].roles.includes(currentUser?.rol)) vistaActiva = permitidas[0][0];
+  const tabs = document.getElementById('vistaTabs');
+  tabs.innerHTML = permitidas.map(([key, v]) => `<button type="button" class="btn ${key === vistaActiva ? 'btn-primary' : ''}" data-vista="${key}">${escapeHtml(v.label)}</button>`).join('');
+  tabs.querySelectorAll('[data-vista]').forEach(b => b.addEventListener('click', async () => {
+    vistaActiva = b.dataset.vista;
+    try { await loadVistas(); } catch (error) { await notifyError(error); }
+  }));
+  renderVistaFiltros();
+  await ejecutarVista();
+}
+document.getElementById('vistaRefrescar').addEventListener('click', async () => {
+  try { await ejecutarVista(); } catch (error) { await notifyError(error); }
 });
