@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface InventarioRepository extends JpaRepository<Inventario, Long> {
     List<Inventario> findByAlmacenId(Long almacenId);
+    boolean existsByAlmacenIdAndExistenciaGreaterThan(Long almacenId, java.math.BigDecimal existencia);
     Optional<Inventario> findByAlmacenIdAndProductoId(Long almacenId, Long productoId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -27,6 +27,7 @@
         <button class="nav-button" data-view="requerimientos"><i data-lucide="clipboard-list"></i><span>Requerimientos</span></button>
         <button class="nav-button" data-view="despachos"><i data-lucide="package-check"></i><span>Despachos</span></button>
         <button class="nav-button" data-view="inventario"><i data-lucide="boxes"></i><span>Inventario</span></button>
+        <button class="nav-button" data-view="almacenes"><i data-lucide="warehouse"></i><span>Almacenes</span></button>
         <button class="nav-button" data-view="vistas"><i data-lucide="table-2"></i><span>Consultas</span></button>
       </nav>
       <div class="sidebar-footer"><button id="logoutButton" class="nav-button"><i data-lucide="log-out"></i><span>Cerrar sesión</span></button></div>
@@ -151,13 +152,40 @@
 
 </section>
 
+        <section id="almacenesView" class="view">
+          <article class="panel">
+            <div class="panel-header">
+              <div><h2>Almacenes</h2><p class="panel-hint" id="almacenesResumen"></p></div>
+              <button id="nuevoAlmacen" class="btn btn-primary" type="button"><i data-lucide="plus"></i>Nuevo almacén</button>
+            </div>
+            <div class="panel-body">
+              <div class="filter-bar">
+                <label class="field filter-grow"><span>Buscar</span><input id="almacenBuscar" type="search" placeholder="Código, nombre o sede" autocomplete="off"></label>
+                <label class="field"><span>Estado</span><select id="almacenEstado"><option value="todos">Todos</option><option value="activos" selected>Activos</option><option value="inactivos">Inactivos</option></select></label>
+              </div>
+              <div class="table-wrap"><table><thead id="almacenesHead"></thead><tbody id="almacenesBody"></tbody></table></div>
+            </div>
+          </article>
+          <article id="almacenFormPanel" class="panel form-panel hidden">
+            <div class="panel-header"><h2 id="almacenFormTitulo">Nuevo almacén</h2><button id="almacenCancelar" class="btn" type="button"><i data-lucide="x"></i>Cancelar</button></div>
+            <form id="almacenForm" class="panel-body" novalidate>
+              <div class="form-grid">
+                <label class="field"><span>Sede</span><select id="almacenSede" required></select><small class="field-error" data-error-for="almacenSede"></small></label>
+                <label class="field"><span>Código</span><input id="almacenCodigo" maxlength="30" placeholder="Ej. ALM-01" autocomplete="off" required><small class="field-error" data-error-for="almacenCodigo"></small></label>
+                <label class="field full"><span>Nombre</span><input id="almacenNombre" maxlength="150" placeholder="Ej. Almacén principal" autocomplete="off" required><small class="field-error" data-error-for="almacenNombre"></small></label>
+              </div>
+              <div class="toolbar form-actions"><button id="almacenGuardar" class="btn btn-primary" type="submit"><i data-lucide="save"></i>Guardar</button></div>
+            </form>
+          </article>
+        </section>
+
         <section id="vistasView" class="view">
           <article class="panel">
-            <div class="panel-header"><h2 id="vistaTitulo">Consultas sobre las vistas SQL</h2><button id="vistaRefrescar" class="btn" type="button"><i data-lucide="refresh-cw"></i>Consultar</button></div>
+            <div class="panel-header"><div><h2 id="vistaTitulo">Consultas</h2><p class="panel-hint" id="vistaResumen"></p></div><button id="vistaRefrescar" class="btn btn-primary" type="button"><i data-lucide="search"></i>Consultar</button></div>
             <div class="panel-body">
-              <div id="vistaTabs" class="toolbar" style="flex-wrap:wrap;margin-bottom:12px"></div>
-              <div id="vistaFiltros" class="toolbar" style="flex-wrap:wrap;margin-bottom:12px"></div>
-              <p id="vistaSql" style="font-family:monospace;font-size:13px;margin:0 0 12px"></p>
+              <div id="vistaTabs" class="tabs" role="tablist"></div>
+              <div id="vistaFiltros" class="filter-bar"></div>
+              <code id="vistaSql" class="sql-chip"></code>
               <div class="table-wrap"><table><thead id="vistaHead"></thead><tbody id="vistaBody"></tbody></table></div>
             </div>
           </article>

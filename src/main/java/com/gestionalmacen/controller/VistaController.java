@@ -1,6 +1,8 @@
 package com.gestionalmacen.controller;
 
 import com.gestionalmacen.dto.vista.*;
+import com.gestionalmacen.enums.EstadoRequerimientoNombre;
+import com.gestionalmacen.exception.BusinessRuleException;
 import com.gestionalmacen.repository.vista.VistaRepository;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -27,7 +29,19 @@ public class VistaController {
             @RequestParam(required = false) String estado,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime desde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime hasta) {
-        return ResponseEntity.ok(repo.requerimientos(areaId, estado, desde, hasta));
+        positivo(areaId, "areaId");
+        String estadoNormalizado = null;
+        if (estado != null && !estado.isBlank()) {
+            try {
+                estadoNormalizado = EstadoRequerimientoNombre.valueOf(estado.trim().toUpperCase()).name();
+            } catch (IllegalArgumentException e) {
+                throw new BusinessRuleException("Estado no válido: " + estado);
+            }
+        }
+        if (desde != null && hasta != null && desde.isAfter(hasta)) {
+            throw new BusinessRuleException("La fecha inicial no puede ser posterior a la fecha final");
+        }
+        return ResponseEntity.ok(repo.requerimientos(areaId, estadoNormalizado, desde, hasta));
     }
 
     /** vw_DetalleRequerimientos: RF-02 y RF-05. */
@@ -35,6 +49,7 @@ public class VistaController {
     public ResponseEntity<List<VistaDetalleRequerimiento>> detalleRequerimientos(
             @RequestParam(required = false) Long requerimientoId,
             @RequestParam(defaultValue = "false") boolean soloPendientes) {
+        positivo(requerimientoId, "requerimientoId");
         return ResponseEntity.ok(repo.detalleRequerimientos(requerimientoId, soloPendientes));
     }
 
@@ -49,6 +64,7 @@ public class VistaController {
     @GetMapping("/despachos/detalle")
     @PreAuthorize("hasAnyRole('ALMACENERO','SUPERVISOR','ADMINISTRADOR')")
     public ResponseEntity<List<VistaDetalleDespacho>> detalleDespachos(@RequestParam(required = false) Long despachoId) {
+        positivo(despachoId, "despachoId");
         return ResponseEntity.ok(repo.detalleDespachos(despachoId));
     }
 
@@ -58,6 +74,11 @@ public class VistaController {
     public ResponseEntity<List<VistaInventario>> inventario(
             @RequestParam(required = false) Long almacenId,
             @RequestParam(defaultValue = "false") boolean soloStockBajo) {
+        positivo(almacenId, "almacenId");
         return ResponseEntity.ok(repo.inventario(almacenId, soloStockBajo));
+    }
+
+    private static void positivo(Long id, String nombre) {
+        if (id != null && id <= 0) throw new BusinessRuleException("El parámetro " + nombre + " debe ser un número positivo");
     }
 }
