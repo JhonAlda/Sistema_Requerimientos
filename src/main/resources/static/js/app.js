@@ -57,6 +57,14 @@ const notifyError = error => {
 
 const formatQuantity = value => Number(value || 0).toLocaleString('es-PE', { maximumFractionDigits: 3 });
 const getCollection = response => response.content || response;
+const isActiveWarehouse = warehouse => warehouse.activo !== false;
+
+// Totales de un almacén: se usan en la tarjeta y en el detalle del inventario.
+const summarizeInventory = items => ({
+  products: items.length,
+  units: items.reduce((total, item) => total + Number(item.existencia || 0), 0),
+  lowStock: items.filter(item => item.stockBajo).length
+});
 
 document.getElementById('loginForm').addEventListener('submit', async event => {
   event.preventDefault();
@@ -89,13 +97,13 @@ document.getElementById('logoutButton').addEventListener('click', async () => {
   });
 });
 
-const titles = { dashboard: 'Dashboard', requerimientos: 'Requerimientos', despachos: 'Despachos', inventario: 'Inventario', vistas: 'Consultas' };
+const titles = { dashboard: 'Dashboard', requerimientos: 'Requerimientos', despachos: 'Despachos', inventario: 'Inventario', almacenes: 'Almacenes', vistas: 'Consultas' };
 function applyRoleVisibility() {
   const viewsByRole = {
     SOLICITANTE: ['dashboard', 'requerimientos'],
     ALMACENERO: ['dashboard', 'despachos', 'inventario', 'vistas'],
-    SUPERVISOR: ['dashboard', 'requerimientos', 'despachos', 'inventario', 'vistas'],
-    ADMINISTRADOR: ['dashboard', 'requerimientos', 'despachos', 'inventario', 'vistas']
+    SUPERVISOR: ['dashboard', 'requerimientos', 'despachos', 'inventario', 'almacenes', 'vistas'],
+    ADMINISTRADOR: ['dashboard', 'requerimientos', 'despachos', 'inventario', 'almacenes', 'vistas']
   };
   const allowedViews = viewsByRole[currentUser?.rol] || ['dashboard'];
   document.querySelectorAll('.nav-button[data-view]').forEach(button => {
@@ -117,6 +125,7 @@ document.querySelectorAll('.nav-button[data-view]').forEach(button => button.add
     if (button.dataset.view === 'requerimientos') await loadRequirements();
     if (button.dataset.view === 'despachos') await loadDispatches();
     if (button.dataset.view === 'inventario') await loadInventory();
+    if (button.dataset.view === 'almacenes') await loadAlmacenes();
     if (button.dataset.view === 'vistas') await loadVistas();
   } catch (error) { await notifyError(error); }
   finally {
@@ -150,7 +159,7 @@ async function loadCatalogs() {
     api('/api/requerimientos/areas-permitidas'), api('/api/almacenes'), api('/api/productos?size=500&sort=nombre,asc')
   ]);
   areasCatalog = getCollection(areas);
-  warehousesCatalog = getCollection(warehouses);
+  warehousesCatalog = getCollection(warehouses).filter(isActiveWarehouse);
   productsCatalog = getCollection(products);
   fillSelect('areaSelect', [['', 'Selecciona un área'], ...areasCatalog.map(area => [area.id, area.nombre])]);
   if (areasCatalog.length === 1) document.getElementById('areaSelect').value = areasCatalog[0].id;
@@ -449,7 +458,7 @@ async function loadInventory() {
     api('/api/inventario')
   ]);
 
-  warehousesCatalog = getCollection(warehousesResponse);
+  warehousesCatalog = getCollection(warehousesResponse).filter(isActiveWarehouse);
 
   inventoryByWarehouse = new Map();
 
@@ -473,13 +482,7 @@ function renderWarehouseCards() {
   container.innerHTML = warehousesCatalog.map(warehouse => {
     const items = inventoryByWarehouse.get(Number(warehouse.id)) || [];
 
-    const totalProducts = items.length;
-    const totalUnits = items.reduce(
-      (total, item) => total + Number(item.existencia || 0),
-      0
-    );
-
-    const lowStock = items.filter(item => item.stockBajo).length;
+    const { products: totalProducts, units: totalUnits, lowStock } = summarizeInventory(items);
 
     return `
       <article class="warehouse-card">
@@ -546,12 +549,7 @@ function openWarehouseInventory(warehouseId) {
   document.getElementById('inventoryWarehouseDescription').textContent =
     'Productos registrados en este almacén';
 
-  const totalUnits = items.reduce(
-    (total, item) => total + Number(item.existencia || 0),
-    0
-  );
-
-  const lowStock = items.filter(item => item.stockBajo).length;
+  const { units: totalUnits, lowStock } = summarizeInventory(items);
 
   document.getElementById('warehouseInventorySummary').innerHTML = `
     <div class="inventory-summary-item">
@@ -680,51 +678,95 @@ document.getElementById('createRequirementForm').addEventListener('submit', asyn
 });
 
 
+// ---- Tablas de datos reutilizables (Consultas y Almacenes) ----
+// col: { key, label, fmt?, num?, badge? }  ·  badge muestra el valor como etiqueta de estado
+const badgeClass = value => String(value).toLowerCase().replace(/\s+/g, '_');
+function renderDataTable({ head, body, cols, rows, actions, emptyText = 'Sin resultados' }) {
+  const columnCount = cols.length + (actions ? 1 : 0);
+  document.getElementById(head).innerHTML = '<tr>' + cols.map(col => `<th class="${col.num ? 'num' : ''}">${escapeHtml(col.label)}</th>`).join('') + (actions ? '<th></th>' : '') + '</tr>';
+  document.getElementById(body).innerHTML = rows.map((row, index) => '<tr>' + cols.map(col => {
+    const raw = row[col.key];
+    const text = col.fmt ? col.fmt(raw, row) : raw;
+    const cell = col.badge ? `<span class="status ${escapeHtml(badgeClass(col.badgeClass ? col.badgeClass(raw, row) : raw))}">${escapeHtml(text)}</span>` : escapeHtml(text);
+    return `<td class="${col.num ? 'num' : ''}">${cell}</td>`;
+  }).join('') + (actions ? `<td class="actions">${actions(row, index)}</td>` : '') + '</tr>').join('')
+    || `<tr class="table-empty"><td colspan="${columnCount}">${escapeHtml(emptyText)}</td></tr>`;
+}
+const setTableLoading = (head, body, columnCount) => {
+  document.getElementById(body).innerHTML = `<tr class="table-loading"><td colspan="${columnCount}">Cargando…</td></tr>`;
+};
+
 // ---- Consultas sobre las vistas SQL (/api/vistas/**) ----
-const fmtDate = v => v ? new Date(v).toLocaleString('es-PE') : '';
-const fmtQty = v => formatQuantity(v);
+const fmtDate = value => value ? new Date(value).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+const fmtQty = value => formatQuantity(value);
+const ESTADOS = ['PENDIENTE', 'EN_PROCESO', 'PARCIAL', 'ATENDIDO', 'CANCELADO'];
 const VISTAS = {
   requerimientos: { label: 'Requerimientos', vista: 'vw_RequerimientosGeneral', url: '/api/vistas/requerimientos', roles: ['ALMACENERO', 'SUPERVISOR', 'ADMINISTRADOR'],
-    filtros: [['areaId', 'Área (id)', 'number'], ['estado', 'Estado', 'select', ['', 'PENDIENTE', 'EN_PROCESO', 'PARCIAL', 'ATENDIDO', 'CANCELADO']], ['desde', 'Desde', 'datetime-local'], ['hasta', 'Hasta', 'datetime-local']],
-    cols: [['numero', 'Número'], ['fechaSolicitud', 'Fecha', fmtDate], ['area', 'Área'], ['almacen', 'Almacén'], ['solicitante', 'Solicitante'], ['estado', 'Estado'], ['observaciones', 'Observaciones']] },
+    filtros: [{ name: 'areaId', label: 'Área (id)', type: 'number' }, { name: 'estado', label: 'Estado', type: 'select', options: ['', ...ESTADOS] }, { name: 'desde', label: 'Desde', type: 'datetime-local' }, { name: 'hasta', label: 'Hasta', type: 'datetime-local' }],
+    cols: [{ key: 'numero', label: 'Número' }, { key: 'fechaSolicitud', label: 'Fecha', fmt: fmtDate }, { key: 'area', label: 'Área' }, { key: 'almacen', label: 'Almacén' }, { key: 'solicitante', label: 'Solicitante' }, { key: 'estado', label: 'Estado', badge: true }, { key: 'observaciones', label: 'Observaciones', fmt: v => v || '—' }] },
   detalle: { label: 'Detalle de requerimientos', vista: 'vw_DetalleRequerimientos', url: '/api/vistas/requerimientos/detalle', roles: ['ALMACENERO', 'SUPERVISOR', 'ADMINISTRADOR'],
-    filtros: [['requerimientoId', 'Requerimiento (id)', 'number'], ['soloPendientes', 'Solo pendientes', 'checkbox']],
-    cols: [['numero', 'Requerimiento'], ['producto', 'Producto'], ['unidad', 'Unidad'], ['cantidadSolicitada', 'Solicitada', fmtQty], ['cantidadDespachada', 'Despachada', fmtQty], ['cantidadPendiente', 'Pendiente', fmtQty]] },
+    filtros: [{ name: 'requerimientoId', label: 'Requerimiento (id)', type: 'number' }, { name: 'soloPendientes', label: 'Solo pendientes', type: 'checkbox' }],
+    cols: [{ key: 'numero', label: 'Requerimiento' }, { key: 'producto', label: 'Producto' }, { key: 'unidad', label: 'Unidad' }, { key: 'cantidadSolicitada', label: 'Solicitada', fmt: fmtQty, num: true }, { key: 'cantidadDespachada', label: 'Despachada', fmt: fmtQty, num: true }, { key: 'cantidadPendiente', label: 'Pendiente', fmt: fmtQty, num: true }] },
   despachos: { label: 'Despachos', vista: 'vw_DespachosGeneral', url: '/api/vistas/despachos', roles: ['ALMACENERO', 'SUPERVISOR', 'ADMINISTRADOR'],
-    filtros: [['numeroRequerimiento', 'N.º requerimiento', 'text']],
-    cols: [['despachoId', 'Despacho'], ['numeroRequerimiento', 'Requerimiento'], ['despachador', 'Despachador'], ['fechaInicio', 'Inicio', fmtDate], ['fechaFin', 'Fin', fmtDate], ['estado', 'Estado']] },
+    filtros: [{ name: 'numeroRequerimiento', label: 'N.º requerimiento', type: 'text' }],
+    cols: [{ key: 'despachoId', label: 'Despacho' }, { key: 'numeroRequerimiento', label: 'Requerimiento' }, { key: 'despachador', label: 'Despachador' }, { key: 'fechaInicio', label: 'Inicio', fmt: fmtDate }, { key: 'fechaFin', label: 'Fin', fmt: fmtDate }, { key: 'estado', label: 'Estado', badge: true }] },
   detalleDespachos: { label: 'Detalle de despachos', vista: 'vw_DetalleDespachos', url: '/api/vistas/despachos/detalle', roles: ['ALMACENERO', 'SUPERVISOR', 'ADMINISTRADOR'],
-    filtros: [['despachoId', 'Despacho (id)', 'number']],
-    cols: [['despachoId', 'Despacho'], ['numeroRequerimiento', 'Requerimiento'], ['producto', 'Producto'], ['unidad', 'Unidad'], ['cantidadSolicitada', 'Solicitada', fmtQty], ['cantidadEntregada', 'Entregada', fmtQty]] },
+    filtros: [{ name: 'despachoId', label: 'Despacho (id)', type: 'number' }],
+    cols: [{ key: 'despachoId', label: 'Despacho' }, { key: 'numeroRequerimiento', label: 'Requerimiento' }, { key: 'producto', label: 'Producto' }, { key: 'unidad', label: 'Unidad' }, { key: 'cantidadSolicitada', label: 'Solicitada', fmt: fmtQty, num: true }, { key: 'cantidadEntregada', label: 'Entregada', fmt: fmtQty, num: true }] },
   inventario: { label: 'Inventario', vista: 'vw_InventarioGeneral', url: '/api/vistas/inventario', roles: ['ALMACENERO', 'SUPERVISOR', 'ADMINISTRADOR'],
-    filtros: [['almacenId', 'Almacén (id)', 'number'], ['soloStockBajo', 'Solo stock bajo', 'checkbox']],
-    cols: [['almacen', 'Almacén'], ['producto', 'Producto'], ['unidad', 'Unidad'], ['existencia', 'Existencia', fmtQty], ['stockMinimo', 'Stock mínimo', fmtQty], ['stockBajo', 'Stock bajo', v => v ? 'SÍ' : 'No']] }
+    filtros: [{ name: 'almacenId', label: 'Almacén (id)', type: 'number' }, { name: 'soloStockBajo', label: 'Solo stock bajo', type: 'checkbox' }],
+    cols: [{ key: 'almacen', label: 'Almacén' }, { key: 'producto', label: 'Producto' }, { key: 'unidad', label: 'Unidad' }, { key: 'existencia', label: 'Existencia', fmt: fmtQty, num: true }, { key: 'stockMinimo', label: 'Stock mínimo', fmt: fmtQty, num: true },
+      { key: 'stockBajo', label: 'Estado', fmt: v => v ? 'Stock bajo' : 'Disponible', badge: true, badgeClass: v => v ? 'stock-bajo' : 'disponible' }] }
 };
 let vistaActiva;
 
 function renderVistaFiltros() {
-  const v = VISTAS[vistaActiva];
-  document.getElementById('vistaTitulo').textContent = v.label;
-  document.getElementById('vistaSql').textContent = `SELECT * FROM ${v.vista};`;
-  document.getElementById('vistaFiltros').innerHTML = v.filtros.map(([name, label, type, options]) => {
-    if (type === 'select') return `<label>${escapeHtml(label)} <select data-filtro="${name}">${options.map(o => `<option value="${o}">${o || 'Todos'}</option>`).join('')}</select></label>`;
-    if (type === 'checkbox') return `<label><input type="checkbox" data-filtro="${name}"> ${escapeHtml(label)}</label>`;
-    return `<label>${escapeHtml(label)} <input type="${type}" data-filtro="${name}"></label>`;
+  const vista = VISTAS[vistaActiva];
+  document.getElementById('vistaTitulo').textContent = vista.label;
+  document.getElementById('vistaSql').textContent = `SELECT * FROM ${vista.vista};`;
+  document.getElementById('vistaFiltros').innerHTML = vista.filtros.map(f => {
+    if (f.type === 'select') return `<label class="field"><span>${escapeHtml(f.label)}</span><select data-filtro="${f.name}">${f.options.map(o => `<option value="${o}">${escapeHtml(o ? o.replace('_', ' ') : 'Todos')}</option>`).join('')}</select></label>`;
+    if (f.type === 'checkbox') return `<label class="field inline"><input type="checkbox" data-filtro="${f.name}"><span>${escapeHtml(f.label)}</span></label>`;
+    return `<label class="field"><span>${escapeHtml(f.label)}</span><input data-filtro="${f.name}" type="${f.type}" ${f.type === 'number' ? 'min="1" step="1" inputmode="numeric"' : 'maxlength="30"'}></label>`;
   }).join('');
+  document.querySelectorAll('#vistaFiltros input').forEach(el => el.addEventListener('keydown', event => { if (event.key === 'Enter') document.getElementById('vistaRefrescar').click(); }));
+}
+
+// Devuelve los parámetros o null si algún filtro no es válido (marca el campo y avisa).
+function leerFiltrosVista() {
+  const params = new URLSearchParams();
+  let error = '';
+  document.querySelectorAll('#vistaFiltros [data-filtro]').forEach(el => {
+    el.classList.remove('invalid');
+    const value = el.type === 'checkbox' ? (el.checked ? 'true' : '') : el.value.trim();
+    if (!value) return;
+    if (el.type === 'number' && !/^[1-9]\d*$/.test(value)) { el.classList.add('invalid'); error ||= `${el.closest('label').textContent.trim()} debe ser un número entero positivo.`; return; }
+    params.set(el.dataset.filtro, value);
+  });
+  const desde = params.get('desde'), hasta = params.get('hasta');
+  if (desde && hasta && desde > hasta) {
+    document.querySelectorAll('[data-filtro="desde"],[data-filtro="hasta"]').forEach(el => el.classList.add('invalid'));
+    error ||= 'La fecha "Desde" no puede ser posterior a "Hasta".';
+  }
+  if (error) { NotificationService.warning(error); return null; }
+  return params;
 }
 
 async function ejecutarVista() {
-  const v = VISTAS[vistaActiva];
-  const params = new URLSearchParams();
-  document.querySelectorAll('#vistaFiltros [data-filtro]').forEach(el => {
-    const value = el.type === 'checkbox' ? (el.checked ? 'true' : '') : el.value;
-    if (value) params.set(el.dataset.filtro, value);
-  });
-  const rows = await api(v.url + (params.toString() ? '?' + params : ''));
-  document.getElementById('vistaHead').innerHTML = '<tr>' + v.cols.map(c => `<th>${escapeHtml(c[1])}</th>`).join('') + '</tr>';
-  document.getElementById('vistaBody').innerHTML = rows.map(row => '<tr>' + v.cols.map(([key, , fmt]) =>
-    `<td>${escapeHtml(fmt ? fmt(row[key]) : row[key])}</td>`).join('') + '</tr>').join('')
-    || `<tr><td colspan="${v.cols.length}">Sin resultados</td></tr>`;
+  const vista = VISTAS[vistaActiva];
+  const params = leerFiltrosVista();
+  if (!params) return;
+  const button = document.getElementById('vistaRefrescar');
+  button.disabled = true;
+  setTableLoading('vistaHead', 'vistaBody', vista.cols.length);
+  try {
+    const rows = await api(vista.url + (params.toString() ? '?' + params : ''));
+    renderDataTable({ head: 'vistaHead', body: 'vistaBody', cols: vista.cols, rows, emptyText: 'No hay registros con esos filtros.' });
+    document.getElementById('vistaResumen').textContent = `${rows.length} ${rows.length === 1 ? 'registro' : 'registros'} · vista ${vista.vista}`;
+  } catch (error) {
+    renderDataTable({ head: 'vistaHead', body: 'vistaBody', cols: vista.cols, rows: [], emptyText: 'No se pudo cargar la consulta.' });
+    throw error;
+  } finally { button.disabled = false; }
 }
 
 async function loadVistas() {
@@ -732,7 +774,7 @@ async function loadVistas() {
   if (!permitidas.length) return;
   if (!vistaActiva || !VISTAS[vistaActiva].roles.includes(currentUser?.rol)) vistaActiva = permitidas[0][0];
   const tabs = document.getElementById('vistaTabs');
-  tabs.innerHTML = permitidas.map(([key, v]) => `<button type="button" class="btn ${key === vistaActiva ? 'btn-primary' : ''}" data-vista="${key}">${escapeHtml(v.label)}</button>`).join('');
+  tabs.innerHTML = permitidas.map(([key, v]) => `<button type="button" role="tab" aria-selected="${key === vistaActiva}" class="tab ${key === vistaActiva ? 'active' : ''}" data-vista="${key}">${escapeHtml(v.label)}</button>`).join('');
   tabs.querySelectorAll('[data-vista]').forEach(b => b.addEventListener('click', async () => {
     vistaActiva = b.dataset.vista;
     try { await loadVistas(); } catch (error) { await notifyError(error); }
@@ -743,3 +785,131 @@ async function loadVistas() {
 document.getElementById('vistaRefrescar').addEventListener('click', async () => {
   try { await ejecutarVista(); } catch (error) { await notifyError(error); }
 });
+
+// ---- CRUD de almacenes (/api/almacenes) ----
+let almacenesAdmin = [];
+let sedesCatalog = [];
+let almacenEditando = null;
+
+const ALMACEN_COLS = [
+  { key: 'codigo', label: 'Código' },
+  { key: 'nombre', label: 'Nombre' },
+  { key: 'sede', label: 'Sede' },
+  { key: 'activo', label: 'Estado', fmt: v => v ? 'Activo' : 'Inactivo', badge: true, badgeClass: v => v ? 'activo' : 'inactivo' }
+];
+
+async function loadAlmacenes() {
+  const [almacenes, sedes] = await Promise.all([api('/api/almacenes'), api('/api/sedes')]);
+  almacenesAdmin = getCollection(almacenes);
+  sedesCatalog = getCollection(sedes).filter(sede => sede.activa !== false);
+  renderAlmacenes();
+}
+
+function renderAlmacenes() {
+  const term = document.getElementById('almacenBuscar').value.trim().toLowerCase();
+  const estado = document.getElementById('almacenEstado').value;
+  const rows = almacenesAdmin.filter(a =>
+    (estado === 'todos' || (estado === 'activos') === Boolean(a.activo)) &&
+    (!term || [a.codigo, a.nombre, a.sede].some(value => String(value || '').toLowerCase().includes(term))));
+  renderDataTable({
+    head: 'almacenesHead', body: 'almacenesBody', cols: ALMACEN_COLS, rows,
+    emptyText: almacenesAdmin.length ? 'Ningún almacén coincide con los filtros.' : 'Aún no hay almacenes registrados.',
+    actions: row => `<button class="btn" type="button" data-editar-almacen="${row.id}"><i data-lucide="pencil"></i>Editar</button>
+      <button class="btn ${row.activo ? 'btn-danger' : ''}" type="button" data-estado-almacen="${row.id}"><i data-lucide="${row.activo ? 'power-off' : 'power'}"></i>${row.activo ? 'Desactivar' : 'Reactivar'}</button>`
+  });
+  const activos = almacenesAdmin.filter(a => a.activo).length;
+  document.getElementById('almacenesResumen').textContent = `${activos} ${activos === 1 ? 'activo' : 'activos'} · ${almacenesAdmin.length - activos} ${almacenesAdmin.length - activos === 1 ? 'inactivo' : 'inactivos'}`;
+  document.querySelectorAll('[data-editar-almacen]').forEach(b => b.addEventListener('click', () => abrirFormularioAlmacen(Number(b.dataset.editarAlmacen))));
+  document.querySelectorAll('[data-estado-almacen]').forEach(b => b.addEventListener('click', () => cambiarEstadoAlmacen(Number(b.dataset.estadoAlmacen))));
+  if (window.lucide) lucide.createIcons();
+}
+
+function limpiarErroresAlmacen() {
+  document.querySelectorAll('#almacenForm .field-error').forEach(el => { el.textContent = ''; });
+  document.querySelectorAll('#almacenForm .invalid').forEach(el => el.classList.remove('invalid'));
+}
+function errorCampoAlmacen(id, message) {
+  document.getElementById(id).classList.add('invalid');
+  document.querySelector(`[data-error-for="${id}"]`).textContent = message;
+}
+
+function abrirFormularioAlmacen(id) {
+  almacenEditando = id ? almacenesAdmin.find(a => a.id === id) : null;
+  limpiarErroresAlmacen();
+  fillSelect('almacenSede', [['', 'Selecciona una sede'], ...sedesCatalog.map(sede => [sede.id, sede.nombre])]);
+  document.getElementById('almacenFormTitulo').textContent = almacenEditando ? 'Editar almacén' : 'Nuevo almacén';
+  document.getElementById('almacenSede').value = almacenEditando?.sedeId ?? (sedesCatalog.length === 1 ? sedesCatalog[0].id : '');
+  document.getElementById('almacenCodigo').value = almacenEditando?.codigo ?? '';
+  document.getElementById('almacenNombre').value = almacenEditando?.nombre ?? '';
+  document.getElementById('almacenFormPanel').classList.remove('hidden');
+  document.getElementById('almacenFormPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  document.getElementById('almacenCodigo').focus();
+}
+function cerrarFormularioAlmacen() {
+  almacenEditando = null;
+  document.getElementById('almacenFormPanel').classList.add('hidden');
+}
+
+// Mismas reglas que AlmacenRequest en el backend; el servidor sigue siendo la validación definitiva.
+function validarAlmacen() {
+  limpiarErroresAlmacen();
+  const data = {
+    sedeId: Number(document.getElementById('almacenSede').value),
+    codigo: document.getElementById('almacenCodigo').value.trim(),
+    nombre: document.getElementById('almacenNombre').value.trim().replace(/\s+/g, ' ')
+  };
+  let valido = true;
+  const fail = (id, message) => { errorCampoAlmacen(id, message); valido = false; };
+  if (!data.sedeId) fail('almacenSede', 'Selecciona una sede.');
+  if (!data.codigo) fail('almacenCodigo', 'El código es obligatorio.');
+  else if (!/^[A-Za-z0-9_-]+$/.test(data.codigo)) fail('almacenCodigo', 'Solo letras, números, guion y guion bajo.');
+  else if (almacenesAdmin.some(a => a.id !== almacenEditando?.id && a.codigo.toLowerCase() === data.codigo.toLowerCase())) fail('almacenCodigo', 'Ya existe un almacén con ese código.');
+  if (!data.nombre) fail('almacenNombre', 'El nombre es obligatorio.');
+  return valido ? data : null;
+}
+
+async function guardarAlmacen(event) {
+  event.preventDefault();
+  const data = validarAlmacen();
+  if (!data) return;
+  const button = document.getElementById('almacenGuardar');
+  button.disabled = true;
+  try {
+    const editando = Boolean(almacenEditando);
+    await api(editando ? `/api/almacenes/${almacenEditando.id}` : '/api/almacenes', {
+      method: editando ? 'PUT' : 'POST',
+      body: JSON.stringify(editando ? { ...data, activo: almacenEditando.activo } : data)
+    });
+    cerrarFormularioAlmacen();
+    await loadAlmacenes();
+    NotificationService.success(editando ? 'Almacén actualizado.' : 'Almacén registrado.');
+  } catch (error) {
+    Object.entries(error.validationErrors || {}).forEach(([field, message]) => {
+      const id = { sedeId: 'almacenSede', codigo: 'almacenCodigo', nombre: 'almacenNombre' }[field];
+      if (id) errorCampoAlmacen(id, message);
+    });
+    await notifyError(error);
+  } finally { button.disabled = false; }
+}
+
+async function cambiarEstadoAlmacen(id) {
+  const almacen = almacenesAdmin.find(a => a.id === id);
+  if (!almacen) return;
+  const desactivar = almacen.activo;
+  const ok = await NotificationService.confirm(
+    desactivar ? `${almacen.nombre} dejará de estar disponible para nuevos requerimientos e inventario.` : `${almacen.nombre} volverá a estar disponible.`,
+    desactivar ? 'Desactivar almacén' : 'Reactivar almacén', desactivar ? 'Desactivar' : 'Reactivar');
+  if (!ok) return;
+  try {
+    if (desactivar) await api(`/api/almacenes/${id}`, { method: 'DELETE' });
+    else await api(`/api/almacenes/${id}`, { method: 'PUT', body: JSON.stringify({ sedeId: almacen.sedeId, codigo: almacen.codigo, nombre: almacen.nombre, activo: true }) });
+    await loadAlmacenes();
+    NotificationService.success(desactivar ? 'Almacén desactivado.' : 'Almacén reactivado.');
+  } catch (error) { await notifyError(error); }
+}
+
+document.getElementById('nuevoAlmacen').addEventListener('click', () => abrirFormularioAlmacen(null));
+document.getElementById('almacenCancelar').addEventListener('click', cerrarFormularioAlmacen);
+document.getElementById('almacenForm').addEventListener('submit', guardarAlmacen);
+document.getElementById('almacenBuscar').addEventListener('input', renderAlmacenes);
+document.getElementById('almacenEstado').addEventListener('change', renderAlmacenes);

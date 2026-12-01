@@ -9,5 +9,6 @@ public interface RequerimientoRepository extends JpaRepository<Requerimiento, Lo
     List<Requerimiento> findByEstadoNombre(com.gestionalmacen.enums.EstadoRequerimientoNombre nombre);
     List<Requerimiento> findByEstadoNombreIn(List<EstadoRequerimientoNombre> nombres);
     List<Requerimiento> findByAreaId(Long areaId);
+    boolean existsByAlmacenIdAndEstadoNombreIn(Long almacenId, List<EstadoRequerimientoNombre> nombres);
     List<Requerimiento> findByAreaIdIn(List<Long> areaIds);
 }
