@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 /** Consultas de solo lectura sobre las vistas SQL. Cada endpoint verifica un requerimiento funcional. */
 @RestController
 @RequestMapping("/api/vistas")
+@PreAuthorize("hasAnyRole('ALMACENERO','SUPERVISOR','ADMINISTRADOR')")
 public class VistaController {
     private final VistaRepository repo;
 
