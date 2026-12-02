@@ -80,4 +80,10 @@ La pantalla de Consultas conserva las cinco vistas existentes y agrega:
 
 El frontend usa esta matriz para generar la navegación y las pestañas visibles.
 
+## Auditoría automática
+
+Las operaciones exitosas de escritura sobre `/api/**` se registran automáticamente en la tabla existente `auditoria` mediante `AuditoriaInterceptor`. Se guardan el usuario autenticado, verbo/acción, módulo, ID de entidad cuando está disponible, ruta y código HTTP. No se guardan cuerpos de petición ni contraseñas.
+
+La pantalla **Auditoría** y `GET /api/auditoria` están disponibles para `SUPERVISOR` y `ADMINISTRADOR`; consultan los últimos 500 eventos. Login, logout y llamadas a la propia consulta de auditoría no generan registros para evitar ruido o recursión.
+
 

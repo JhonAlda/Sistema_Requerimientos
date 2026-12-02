@@ -33,22 +33,22 @@ public class RequerimientoServiceImpl implements RequerimientoService {
     private final UsuarioAreaRepository usuarioAreaRepository;
 
     public RequerimientoServiceImpl(RequerimientoRepository requerimientoRepository,
-                                    DetalleRequerimientoRepository detalleRepository,
-                                    EstadoRequerimientoRepository estadoRepository,
-                                    AreaRepository areaRepository,
-                                    AlmacenRepository almacenRepository,
-                                    ProductoRepository productoRepository,
-                                    UsuarioRepository usuarioRepository,
-                                    UsuarioAreaRepository usuarioAreaRepository) {
-        this.requerimientoRepository = requerimientoRepository;
-        this.detalleRepository = detalleRepository;
-        this.estadoRepository = estadoRepository;
-        this.areaRepository = areaRepository;
-        this.almacenRepository = almacenRepository;
-        this.productoRepository = productoRepository;
-        this.usuarioRepository = usuarioRepository;
-        this.usuarioAreaRepository = usuarioAreaRepository;
-    }
+                                DetalleRequerimientoRepository detalleRepository,
+                                EstadoRequerimientoRepository estadoRepository,
+                                AreaRepository areaRepository,
+                                AlmacenRepository almacenRepository,
+                                ProductoRepository productoRepository,
+                                UsuarioRepository usuarioRepository,
+                                UsuarioAreaRepository usuarioAreaRepository) {
+    this.requerimientoRepository = requerimientoRepository;
+    this.detalleRepository = detalleRepository;
+    this.estadoRepository = estadoRepository;
+    this.areaRepository = areaRepository;
+    this.almacenRepository = almacenRepository;
+    this.productoRepository = productoRepository;
+    this.usuarioRepository = usuarioRepository;
+    this.usuarioAreaRepository = usuarioAreaRepository;
+}
 
     @Override
     public RequerimientoResponse crear(RequerimientoRequest request) {
@@ -104,7 +104,8 @@ public class RequerimientoServiceImpl implements RequerimientoService {
             requerimiento.getDetalles().add(detalle);
         }
         requerimiento = requerimientoRepository.save(requerimiento);
-        return toResponse(requerimiento);
+
+return toResponse(requerimiento);
     }
 
     @Override @Transactional(readOnly = true)

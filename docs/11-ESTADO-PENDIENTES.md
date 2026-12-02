@@ -23,6 +23,7 @@
 - Perfil de sesión con nombre, rol, usuario, ID e inicio de sesión.
 - Accesos finales por rol.
 - Auditoría de movimientos de stock por almacén.
+- Registro automático de operaciones exitosas y pantalla de consulta de auditoría.
 - Consultas mejoradas con filtros, resumen y exportación CSV.
 - Pruebas MockMvc de token CSRF y respuestas de autenticación.
 - Matriz de auditoría funcional actualizada en [[12-matriz-auditoria]].

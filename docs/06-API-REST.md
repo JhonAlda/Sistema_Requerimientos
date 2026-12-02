@@ -79,6 +79,7 @@ Ver [[13-VISTAS-PROCEDIMIENTOS-INDICES]] para el detalle de vistas, procedimient
 
 ## Reportes y dashboard
 
+- `GET /api/auditoria` (últimos 500 eventos; administrador y supervisor)
 - `GET /api/dashboard`
 - `GET /api/reportes/consumo-mensual`
 - `GET /api/reportes/tiempos-atencion`

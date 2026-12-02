@@ -43,4 +43,4 @@ También puede ejecutarse desde VS Code con `Run and Debug` y la configuración 
 
 ## Base de datos
 
-El proyecto actual usa SQL Server. Hibernate utiliza `ddl-auto=update`, por lo que crea o modifica tablas compatibles durante el arranque según las entidades JPA. No está configurado Flyway.
+El proyecto actual usa SQL Server. Hibernate utiliza `ddl-auto=validate`

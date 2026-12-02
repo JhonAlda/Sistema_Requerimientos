@@ -29,6 +29,7 @@
         <button class="nav-button" data-view="inventario"><i data-lucide="boxes"></i><span>Inventario</span></button>
         <button class="nav-button" data-view="almacenes"><i data-lucide="sliders-horizontal"></i><span>CRUDs</span></button>
         <button class="nav-button" data-view="vistas"><i data-lucide="table-2"></i><span>Consultas</span></button>
+        <button class="nav-button" data-view="auditoria"><i data-lucide="history"></i><span>Auditoría</span></button>
       </nav>
       <div class="sidebar-footer"><button id="logoutButton" class="nav-button"><i data-lucide="log-out"></i><span>Cerrar sesión</span></button></div>
     </aside>
@@ -326,6 +327,23 @@
               <div id="vistaDetalleResumen" class="detail-summary hidden"></div>
               <code id="vistaSql" class="sql-chip"></code>
               <div class="table-wrap"><table><thead id="vistaHead"></thead><tbody id="vistaBody"></tbody></table></div>
+            </div>
+          </article>
+        </section>
+
+        <section id="auditoriaView" class="view">
+          <article class="panel">
+            <div class="panel-header">
+              <div><h2>Auditoría del sistema</h2><p id="auditoriaResumen" class="panel-hint">Registro automático de operaciones exitosas · últimos 500 eventos</p></div>
+              <button id="auditoriaActualizar" class="btn" type="button"><i data-lucide="refresh-cw"></i>Actualizar</button>
+            </div>
+            <div class="panel-body">
+              <div class="filter-bar">
+                <label class="field filter-grow"><span>Buscar</span><input id="auditoriaBuscar" type="search" placeholder="Usuario, acción, módulo o detalle"></label>
+              </div>
+              <div class="table-wrap">
+                <table><thead id="auditoriaHead"></thead><tbody id="auditoriaBody"></tbody></table>
+              </div>
             </div>
           </article>
         </section>

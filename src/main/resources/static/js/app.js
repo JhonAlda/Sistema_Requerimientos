@@ -136,12 +136,12 @@ document.getElementById('profileLogout').addEventListener('click', () => {
   document.getElementById('logoutButton').click();
 });
 
-const titles = { dashboard: 'Dashboard', requerimientos: 'Requerimientos', despachos: 'Despachos', inventario: 'Inventario', almacenes: 'CRUDs', vistas: 'Consultas' };
+const titles = { dashboard: 'Dashboard', requerimientos: 'Requerimientos', despachos: 'Despachos', inventario: 'Inventario', almacenes: 'CRUDs', vistas: 'Consultas', auditoria: 'Auditoría' };
 const viewsByRole = {
   SOLICITANTE: ['requerimientos'],
   ALMACENERO: ['despachos', 'inventario'],
-  SUPERVISOR: ['dashboard', 'requerimientos', 'despachos', 'inventario', 'almacenes', 'vistas'],
-  ADMINISTRADOR: ['dashboard', 'requerimientos', 'despachos', 'inventario', 'almacenes', 'vistas']
+  SUPERVISOR: ['dashboard', 'requerimientos', 'despachos', 'inventario', 'almacenes', 'vistas', 'auditoria'],
+  ADMINISTRADOR: ['dashboard', 'requerimientos', 'despachos', 'inventario', 'almacenes', 'vistas', 'auditoria']
 };
 const allowedViewsForUser = () => viewsByRole[currentUser?.rol] || [];
 function applyRoleVisibility() {
@@ -177,6 +177,7 @@ document.querySelectorAll('.nav-button[data-view]').forEach(button => button.add
     if (button.dataset.view === 'inventario') await loadInventory();
     if (button.dataset.view === 'almacenes') await loadAlmacenes();
     if (button.dataset.view === 'vistas') await loadVistas();
+    if (button.dataset.view === 'auditoria') await loadAuditoria();
   } catch (error) { await notifyError(error); }
   finally {
     button.disabled = false;
@@ -1623,3 +1624,43 @@ document.getElementById('usuarioCancelar').addEventListener('click', () => {
 document.getElementById('usuarioForm').addEventListener('submit', guardarUsuario);
 document.getElementById('usuarioBuscar').addEventListener('input', renderUsuarios);
 document.getElementById('usuarioEstado').addEventListener('change', renderUsuarios);
+
+let auditoriaRows = [];
+const AUDITORIA_COLS = [
+  { key: 'fecha', label: 'Fecha', fmt: fmtDate },
+  { key: 'usuario', label: 'Usuario' },
+  { key: 'accion', label: 'Acción', badge: true },
+  { key: 'entidadNombre', label: 'Módulo' },
+  { key: 'entidadId', label: 'ID', fmt: value => value || '—' },
+  { key: 'detalle', label: 'Detalle', fmt: value => value || '—' }
+];
+
+async function loadAuditoria() {
+  auditoriaRows = await api('/api/auditoria');
+  renderAuditoria();
+}
+
+function renderAuditoria() {
+  const term = document.getElementById('auditoriaBuscar').value.trim().toLowerCase();
+  const rows = auditoriaRows.filter(row =>
+    [row.usuario, row.username, row.accion, row.entidadNombre, row.entidadId, row.detalle]
+      .some(value => String(value || '').toLowerCase().includes(term)));
+  renderDataTable({
+    head: 'auditoriaHead',
+    body: 'auditoriaBody',
+    cols: AUDITORIA_COLS,
+    rows,
+    emptyText: auditoriaRows.length ? 'No hay registros que coincidan con la búsqueda.' : 'Aún no se registran operaciones.'
+  });
+  document.getElementById('auditoriaResumen').textContent =
+    `${rows.length} de ${auditoriaRows.length} eventos · se muestran los últimos 500`;
+}
+
+document.getElementById('auditoriaActualizar').addEventListener('click', async () => {
+  const button = document.getElementById('auditoriaActualizar');
+  button.disabled = true;
+  try { await loadAuditoria(); }
+  catch (error) { await notifyError(error); }
+  finally { button.disabled = false; }
+});
+document.getElementById('auditoriaBuscar').addEventListener('input', renderAuditoria);

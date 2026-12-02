@@ -26,6 +26,7 @@
 - Inventario
 - CRUDs de almacenes, áreas, productos, usuarios y asignaciones
 - Consultas con vistas SQL y exportación CSV
+- Auditoría del sistema para supervisores y administradores
 - Perfil de sesión del usuario autenticado
 
 ## Perfil de usuario
